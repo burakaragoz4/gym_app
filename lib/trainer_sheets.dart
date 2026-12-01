@@ -19,9 +19,13 @@ const _lessonTypes = {
 
 const _lessonDurations = [30, 45, 60];
 
+/// What the new-member form collects.
+typedef _MemberDraft = ({String name, String phone, String? goal});
+
 void _showAppointmentDetails(
   BuildContext context,
   _Appointment appointment, {
+  List<_Exercise> exercises = const [],
   VoidCallback? onDelete,
 }) {
   showModalBottomSheet<void>(
@@ -33,6 +37,7 @@ void _showAppointmentDetails(
       heightFactor: 0.9,
       child: _AppointmentDetailsSheet(
         appointment: appointment,
+        exercises: exercises,
         onDelete: onDelete,
       ),
     ),
@@ -79,9 +84,16 @@ class _FieldLabel extends StatelessWidget {
 }
 
 class _AppointmentDetailsSheet extends StatelessWidget {
-  const _AppointmentDetailsSheet({required this.appointment, this.onDelete});
+  const _AppointmentDetailsSheet({
+    required this.appointment,
+    required this.exercises,
+    this.onDelete,
+  });
 
   final _Appointment appointment;
+
+  /// Exercises of the training day linked to the lesson; empty if none.
+  final List<_Exercise> exercises;
   final VoidCallback? onDelete;
 
   @override
@@ -199,8 +211,31 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  for (final section in appointment.sections)
-                    _SessionSectionCard(section: section),
+                  if (exercises.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 10),
+                      child: _InfoStrip(
+                        icon: Icons.info_outline_rounded,
+                        text:
+                            'Bu derse antrenman planı bağlanmadı. Ders '
+                            'planlarken üyenin antrenman günlerinden birini '
+                            'seçebilirsin.',
+                      ),
+                    )
+                  else
+                    _SessionSectionCard(
+                      section: _SessionSection(
+                        title: appointment.workoutTitle ?? 'Antrenman',
+                        icon: Icons.fitness_center_rounded,
+                        items: [
+                          for (final exercise in exercises)
+                            _SessionItem(
+                              title: exercise.name,
+                              detail: exercise.detail,
+                            ),
+                        ],
+                      ),
+                    ),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(15),
@@ -242,13 +277,6 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  const Center(
-                    child: Text(
-                      'Örnek ders içeriği',
-                      style: TextStyle(color: _muted, fontSize: 12),
                     ),
                   ),
                 ],
@@ -717,14 +745,12 @@ class _AddMemberSheetState extends State<_AddMemberSheet> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    Navigator.of(context).pop(
-      _Member(
-        name: _nameController.text.trim(),
-        plan: _goal ?? _noPlan,
-        status: 'Yeni',
-        phone: _phoneController.text.trim(),
-      ),
+    final _MemberDraft draft = (
+      name: _nameController.text.trim(),
+      phone: _phoneController.text.trim(),
+      goal: _goal,
     );
+    Navigator.of(context).pop(draft);
   }
 
   @override
@@ -733,7 +759,6 @@ class _AddMemberSheetState extends State<_AddMemberSheet> {
       key: _formKey,
       child: _FormSheet(
         title: 'Yeni üye',
-        subtitle: 'Bu önizlemede yalnızca bellekte tutulur.',
         submitLabel: 'Üyeyi ekle',
         onSubmit: _submit,
         children: [
@@ -846,35 +871,21 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
 
   void _submit() {
     if (!_formKey.currentState!.validate() || _slotTaken) return;
-    final note = _noteController.text.trim();
-    final workout = _workout;
-    Navigator.of(context).pop((
-      day: _day,
-      appointment: _Appointment(
-        time: _timeLabel(_time),
-        memberName: _member!.name,
-        title: '${workout?.title ?? _type} · $_duration dk',
-        note: note.isEmpty ? 'Not eklenmedi.' : note,
-        color: _lessonTypes[_type]!,
-        sections: workout != null
-            ? [
-                _SessionSection(
-                  title: workout.title,
-                  icon: Icons.fitness_center_rounded,
-                  items: [
-                    for (final exercise in workout.exercises)
-                      _SessionItem(
-                        title: exercise.name,
-                        detail: exercise.detail,
-                      ),
-                  ],
-                ),
-              ]
-            : _type == 'Tanışma'
-            ? _Appointments.elif.sections
-            : _Appointments.defaultSections,
+    final _LessonDraft draft = (
+      member: _member!,
+      startsAt: DateTime(
+        _day.year,
+        _day.month,
+        _day.day,
+        _time.hour,
+        _time.minute,
       ),
-    ));
+      durationMinutes: _duration,
+      lessonType: _type,
+      note: _noteController.text.trim(),
+      workout: _workout,
+    );
+    Navigator.of(context).pop(draft);
   }
 
   @override
@@ -887,7 +898,6 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
       key: _formKey,
       child: _FormSheet(
         title: 'Ders planla',
-        subtitle: 'Bu önizlemede yalnızca bellekte tutulur.',
         submitLabel: 'Dersi ekle',
         onSubmit: _slotTaken ? null : _submit,
         children: [
@@ -900,7 +910,7 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
               prefixIcon: Icon(Icons.person_outline_rounded),
             ),
             items: [
-              for (final member in widget.studio.members)
+              for (final member in widget.studio.activeMembers)
                 DropdownMenuItem(value: member, child: Text(member.name)),
             ],
             onChanged: (member) => setState(() {

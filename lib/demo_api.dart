@@ -1,0 +1,408 @@
+import 'api.dart';
+
+/// [GymApi] that keeps sample data in memory. Used by widget tests and when
+/// the app is built without `API_BASE_URL`; nothing is saved.
+class InMemoryGymApi implements GymApi {
+  InMemoryGymApi() {
+    _seed();
+  }
+
+  final List<ApiMember> _members = [];
+  final List<ApiLesson> _lessons = [];
+  int _nextId = 1;
+
+  String _id(String prefix) => '$prefix${_nextId++}';
+
+  static const _notFound = ApiException(
+    'not_found',
+    'Kayıt bulunamadı. Listeyi yenileyip tekrar dene.',
+  );
+
+  void _seed() {
+    final today = DateTime.now();
+    DateTime daysAgo(int days) =>
+        DateTime(today.year, today.month, today.day - days);
+
+    ApiWorkoutDay upperBody() => ApiWorkoutDay(
+      id: _id('d'),
+      title: 'Üst vücut',
+      exercises: [
+        ApiExercise(
+          id: _id('e'),
+          name: 'Göğüs press',
+          sets: 3,
+          reps: 10,
+          restSeconds: 90,
+        ),
+        ApiExercise(
+          id: _id('e'),
+          name: 'Lat pulldown',
+          sets: 3,
+          reps: 12,
+          restSeconds: 60,
+        ),
+        ApiExercise(
+          id: _id('e'),
+          name: 'Omuz press',
+          sets: 3,
+          reps: 10,
+          restSeconds: 60,
+        ),
+      ],
+    );
+    ApiWorkoutDay lowerBody() => ApiWorkoutDay(
+      id: _id('d'),
+      title: 'Alt vücut',
+      exercises: [
+        ApiExercise(
+          id: _id('e'),
+          name: 'Leg press',
+          sets: 3,
+          reps: 12,
+          restSeconds: 90,
+        ),
+        ApiExercise(
+          id: _id('e'),
+          name: 'Romanian deadlift',
+          sets: 3,
+          reps: 10,
+          restSeconds: 90,
+        ),
+        ApiExercise(
+          id: _id('e'),
+          name: 'Plank',
+          sets: 3,
+          reps: 1,
+          restSeconds: 45,
+        ),
+      ],
+    );
+    ApiMeasurement weight(double kg, int ago) => ApiMeasurement(
+      id: _id('w'),
+      measuredOn: daysAgo(ago),
+      values: {'weight_kg': kg},
+    );
+
+    final ayse = ApiMember(
+      id: _id('m'),
+      fullName: 'Ayşe Demir',
+      phone: '',
+      goal: 'Güç kazanımı',
+      status: 'active',
+      workoutDays: [upperBody(), lowerBody()],
+      measurements: [weight(72.4, 13), weight(73.0, 41)],
+    );
+    final can = ApiMember(
+      id: _id('m'),
+      fullName: 'Can Yılmaz',
+      phone: '',
+      goal: 'Genel kondisyon',
+      status: 'active',
+      workoutDays: [lowerBody()],
+      measurements: [weight(84.1, 9)],
+    );
+    final ece = ApiMember(
+      id: _id('m'),
+      fullName: 'Ece Kaya',
+      phone: '',
+      goal: 'Yağ yakımı',
+      status: 'active',
+      measurements: [weight(63.8, 6), weight(65.2, 34)],
+    );
+    final mert = ApiMember(
+      id: _id('m'),
+      fullName: 'Mert Aydın',
+      phone: '',
+      goal: 'Kas gelişimi',
+      status: 'active',
+      workoutDays: [upperBody()],
+      measurements: [weight(78.5, 20)],
+    );
+    final elif = ApiMember(
+      id: _id('m'),
+      fullName: 'Elif Şahin',
+      phone: '',
+      goal: 'Genel kondisyon',
+      status: 'new',
+    );
+    _members.addAll([ayse, can, ece, mert, elif]);
+
+    final monday = DateTime(
+      today.year,
+      today.month,
+      today.day - (today.weekday - 1),
+    );
+    void lesson(
+      int weekday,
+      int hour,
+      int minute,
+      ApiMember member,
+      String type,
+      int minutes,
+      String note, {
+      ApiWorkoutDay? day,
+    }) {
+      final start = DateTime(
+        monday.year,
+        monday.month,
+        monday.day + weekday,
+        hour,
+        minute,
+      );
+      _lessons.add(
+        ApiLesson(
+          id: _id('l'),
+          memberId: member.id,
+          memberName: member.fullName,
+          startsAt: start,
+          endsAt: start.add(Duration(minutes: minutes)),
+          lessonType: type,
+          note: note,
+          workoutDayId: day?.id,
+          workoutDayTitle: day?.title,
+        ),
+      );
+    }
+
+    const ayseNote = 'Göğüs ve sırt antrenmanı. Isınma için 10 dakika ayır.';
+    const canNote = 'Genel kondisyon ve hareket tekniği çalışması.';
+    const eceNote = 'Bacak ve core antrenmanı.';
+    const mertNote = 'Teknik odaklı antrenman.';
+    const elifNote = 'Hedeflerini ve başlangıç programını konuş.';
+    final ayseDay = ayse.workoutDays.first;
+    final mertDay = mert.workoutDays.first;
+    lesson(0, 9, 0, ayse, 'Üst vücut', 45, ayseNote, day: ayseDay);
+    lesson(0, 11, 30, can, 'Kişisel antrenman', 60, canNote);
+    lesson(0, 16, 0, ece, 'Alt vücut', 45, eceNote);
+    lesson(1, 10, 0, mert, 'Özel ders', 45, mertNote, day: mertDay);
+    lesson(1, 14, 30, elif, 'Tanışma', 30, elifNote);
+    lesson(2, 9, 0, ayse, 'Üst vücut', 45, ayseNote, day: ayseDay);
+    lesson(2, 16, 0, ece, 'Alt vücut', 45, eceNote);
+    lesson(3, 10, 0, mert, 'Özel ders', 45, mertNote, day: mertDay);
+    lesson(3, 11, 30, can, 'Kişisel antrenman', 60, canNote);
+    lesson(4, 14, 30, elif, 'Tanışma', 30, elifNote);
+  }
+
+  ApiMember _member(String id) => _members.firstWhere(
+    (member) => member.id == id,
+    orElse: () => throw _notFound,
+  );
+
+  ApiWorkoutDay _day(String id) => _members
+      .expand((member) => member.workoutDays)
+      .firstWhere((day) => day.id == id, orElse: () => throw _notFound);
+
+  @override
+  Future<List<ApiMember>> members() async => [
+    for (final member in _members)
+      ApiMember(
+        id: member.id,
+        fullName: member.fullName,
+        phone: member.phone,
+        goal: member.goal,
+        status: member.status,
+      ),
+  ];
+
+  @override
+  Future<ApiMember> member(String id) async {
+    final member = _member(id);
+    return ApiMember(
+      id: member.id,
+      fullName: member.fullName,
+      phone: member.phone,
+      goal: member.goal,
+      status: member.status,
+      workoutDays: [
+        for (final day in member.workoutDays)
+          ApiWorkoutDay(
+            id: day.id,
+            title: day.title,
+            exercises: [...day.exercises],
+          ),
+      ],
+      measurements: [...member.measurements],
+    );
+  }
+
+  @override
+  Future<ApiMember> createMember({
+    required String fullName,
+    String phone = '',
+    String? goal,
+  }) async {
+    final member = ApiMember(
+      id: _id('m'),
+      fullName: fullName,
+      phone: phone,
+      goal: goal,
+      status: 'new',
+    );
+    _members.insert(0, member);
+    return member;
+  }
+
+  @override
+  Future<ApiMember> updateMember(
+    String id, {
+    required String fullName,
+    required String phone,
+    required String? goal,
+    required String status,
+  }) async {
+    final old = _member(id);
+    final updated = ApiMember(
+      id: id,
+      fullName: fullName,
+      phone: phone,
+      goal: goal,
+      status: status,
+      workoutDays: old.workoutDays,
+      measurements: old.measurements,
+    );
+    _members[_members.indexOf(old)] = updated;
+    return updated;
+  }
+
+  @override
+  Future<ApiWorkoutDay> addWorkoutDay(String memberId, String title) async {
+    final day = ApiWorkoutDay(id: _id('d'), title: title, exercises: []);
+    _member(memberId).workoutDays.add(day);
+    return ApiWorkoutDay(id: day.id, title: day.title, exercises: []);
+  }
+
+  @override
+  Future<void> deleteWorkoutDay(String id) async {
+    final day = _day(id);
+    for (final member in _members) {
+      member.workoutDays.remove(day);
+    }
+    for (var index = 0; index < _lessons.length; index++) {
+      final lesson = _lessons[index];
+      if (lesson.workoutDayId != id) continue;
+      _lessons[index] = ApiLesson(
+        id: lesson.id,
+        memberId: lesson.memberId,
+        memberName: lesson.memberName,
+        startsAt: lesson.startsAt,
+        endsAt: lesson.endsAt,
+        lessonType: lesson.lessonType,
+        note: lesson.note,
+      );
+    }
+  }
+
+  @override
+  Future<ApiExercise> addExercise(
+    String dayId, {
+    required String name,
+    required int sets,
+    required int reps,
+    required int restSeconds,
+  }) async {
+    final exercise = ApiExercise(
+      id: _id('e'),
+      name: name,
+      sets: sets,
+      reps: reps,
+      restSeconds: restSeconds,
+    );
+    _day(dayId).exercises.add(exercise);
+    return exercise;
+  }
+
+  @override
+  Future<ApiExercise> updateExercise(
+    String id, {
+    required String name,
+    required int sets,
+    required int reps,
+    required int restSeconds,
+  }) async {
+    for (final day in _members.expand((member) => member.workoutDays)) {
+      final index = day.exercises.indexWhere((item) => item.id == id);
+      if (index < 0) continue;
+      return day.exercises[index] = ApiExercise(
+        id: id,
+        name: name,
+        sets: sets,
+        reps: reps,
+        restSeconds: restSeconds,
+      );
+    }
+    throw _notFound;
+  }
+
+  @override
+  Future<void> deleteExercise(String id) async {
+    for (final day in _members.expand((member) => member.workoutDays)) {
+      day.exercises.removeWhere((item) => item.id == id);
+    }
+  }
+
+  @override
+  Future<ApiMeasurement> addMeasurement(
+    String memberId, {
+    required DateTime measuredOn,
+    required Map<String, double> values,
+  }) async {
+    final measurement = ApiMeasurement(
+      id: _id('w'),
+      measuredOn: measuredOn,
+      values: values,
+    );
+    _member(memberId).measurements.insert(0, measurement);
+    return measurement;
+  }
+
+  @override
+  Future<List<ApiLesson>> lessons(DateTime from, DateTime to) async =>
+      _lessons
+          .where(
+            (lesson) =>
+                !lesson.startsAt.isBefore(from) && lesson.startsAt.isBefore(to),
+          )
+          .toList()
+        ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+
+  @override
+  Future<ApiLesson> createLesson({
+    required String memberId,
+    required DateTime startsAt,
+    required int durationMinutes,
+    required String lessonType,
+    String note = '',
+    String? workoutDayId,
+  }) async {
+    final member = _member(memberId);
+    final endsAt = startsAt.add(Duration(minutes: durationMinutes));
+    final overlaps = _lessons.any(
+      (lesson) =>
+          lesson.startsAt.isBefore(endsAt) && startsAt.isBefore(lesson.endsAt),
+    );
+    if (overlaps) {
+      throw const ApiException(
+        'lesson_time_conflict',
+        'Bu saatte başka bir ders var.',
+      );
+    }
+    final lesson = ApiLesson(
+      id: _id('l'),
+      memberId: memberId,
+      memberName: member.fullName,
+      startsAt: startsAt,
+      endsAt: endsAt,
+      lessonType: lessonType,
+      note: note,
+      workoutDayId: workoutDayId,
+      workoutDayTitle: workoutDayId == null ? null : _day(workoutDayId).title,
+    );
+    _lessons.add(lesson);
+    return lesson;
+  }
+
+  @override
+  Future<void> deleteLesson(String id) async {
+    _lessons.removeWhere((lesson) => lesson.id == id);
+  }
+}

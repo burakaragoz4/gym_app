@@ -49,4 +49,16 @@ K3s kullanmayan yerel geliştirme ortamlarında `bash deploy/up.sh` ile PostgreS
 
 Backend'de antrenörün kullandığı `/v1` API'si bulunuyor: üyeler, özel dersler (çakışma veritabanında engellenir), üyeye özel antrenman planı ve ölçümler. Uçların listesi `backend/README.md` dosyasındadır.
 
-Firebase girişi eklenene kadar bu API geçici olarak tek bir antrenör anahtarıyla korunur. `deploy/k8s/deploy.sh` anahtarı sunucuda `/root/.config/gym_app/api.env` dosyasına rastgele üretir; Git'e yazılmaz. Üye girişi, davet linki, diyet ve bildirim uçları henüz uygulanmamıştır. Mobil uygulama da henüz bu API'ye bağlı değildir; örnek verilerle çalışır.
+Firebase girişi eklenene kadar bu API geçici olarak tek bir antrenör anahtarıyla korunur. `deploy/k8s/deploy.sh` anahtarı sunucuda `/root/.config/gym_app/api.env` dosyasına rastgele üretir; Git'e yazılmaz. Üye girişi, davet linki, diyet ve bildirim uçları henüz uygulanmamıştır. ## Mobil uygulamayı API'ye bağlama
+
+Uygulama adresi ve anahtarı derleme sırasında alır; ikisi de Git'e yazılmaz:
+
+```sh
+flutter run --release \
+  --dart-define=API_BASE_URL=http://SUNUCU_IP:30080 \
+  --dart-define=API_TOKEN=ANTRENOR_ANAHTARI
+```
+
+`API_BASE_URL` verilmezse uygulama kaydedilmeyen örnek verilerle açılır (testler de böyle çalışır).
+
+**Geçici durum:** domain ve HTTPS kurulana kadar API, `deploy/k8s/api-nodeport-temporary.yaml` ile 30080 portundan şifresiz HTTP olarak açılır ve iOS uygulamasında şifresiz bağlantıya izin verilir (`ios/Runner/Info.plist` içindeki `NSAppTransportSecurity`). Domain geldiğinde ikisi de kaldırılmalı ve antrenör anahtarı yenilenmelidir; anahtar derlenmiş uygulamanın içinde de bulunduğu için uygulama dosyası paylaşılmamalıdır.

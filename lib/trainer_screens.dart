@@ -45,7 +45,7 @@ class _HomeScreen extends StatelessWidget {
     final appointments = studio.appointmentsOn(now);
     final remaining = studio.remainingToday();
     final reminderCount = remaining.length + studio.membersWithoutLesson.length;
-    final members = studio.members;
+    final members = studio.activeMembers;
     final greeting = switch (now.hour) {
       < 12 => 'Günaydın',
       < 18 => 'İyi günler',
@@ -181,6 +181,7 @@ class _HomeScreen extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 10),
               child: _AppointmentCard(
                 appointment: appointment,
+                exercises: studio.exercisesFor(appointment),
                 dimmed: appointment.time.compareTo(nowLabel) < 0,
                 onDelete: () => onDeleteAppointment(appointment),
               ),
@@ -211,7 +212,7 @@ class _HomeScreen extends StatelessWidget {
           for (final member in members.take(3))
             _MemberRow(member: member, onTap: () => onOpenMember(member)),
         const SizedBox(height: 14),
-        _previewFooter,
+        if (studio.isDemo) _previewFooter,
       ],
     );
   }
@@ -357,6 +358,7 @@ class _ScheduleScreen extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 12),
               child: _AppointmentCard(
                 appointment: appointment,
+                exercises: studio.exercisesFor(appointment),
                 onDelete: () => onDeleteAppointment(appointment),
               ),
             ),
@@ -381,7 +383,7 @@ class _ScheduleScreen extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 18),
-        _previewFooter,
+        if (studio.isDemo) _previewFooter,
       ],
     );
   }
@@ -414,14 +416,14 @@ class _WeekArrow extends StatelessWidget {
 
 class _MembersScreen extends StatefulWidget {
   const _MembersScreen({
-    required this.members,
+    required this.studio,
     required this.filter,
     required this.onFilterChanged,
     required this.onAddMember,
     required this.onOpenMember,
   });
 
-  final List<_Member> members;
+  final _Studio studio;
   final String filter;
   final ValueChanged<String> onFilterChanged;
   final VoidCallback onAddMember;
@@ -446,7 +448,7 @@ class _MembersScreenState extends State<_MembersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final members = widget.members;
+    final members = widget.studio.members;
     final query = _searchKey(_searchController.text);
     final filteredMembers = members.where((member) {
       if (widget.filter != _filterAll && member.status != widget.filter) {
@@ -535,7 +537,7 @@ class _MembersScreenState extends State<_MembersScreen> {
               onTap: () => widget.onOpenMember(member),
             ),
         const SizedBox(height: 20),
-        _previewFooter,
+        if (widget.studio.isDemo) _previewFooter,
       ],
     );
   }
@@ -605,7 +607,7 @@ class _ProfileScreen extends StatelessWidget {
             Expanded(
               child: _MetricCard(
                 icon: Icons.people_alt_outlined,
-                value: '${studio.members.length}',
+                value: '${studio.activeMembers.length}',
                 label: 'Üye',
                 tint: const Color(0xFFE9EEFA),
               ),
@@ -648,18 +650,38 @@ class _ProfileScreen extends StatelessWidget {
 class _MemberDetailScreen extends StatelessWidget {
   const _MemberDetailScreen({
     required this.studio,
-    required this.member,
+    required this.memberId,
     required this.onPlanLesson,
-    required this.onDelete,
+    required this.onSetStatus,
   });
 
   final _Studio studio;
-  final _Member member;
-  final VoidCallback onPlanLesson;
-  final VoidCallback onDelete;
+
+  /// Looked up on every rebuild, because a status change replaces the object.
+  final String memberId;
+  final ValueChanged<_Member> onPlanLesson;
+
+  /// Called with the member and the new API status (`active`, `passive`).
+  final void Function(_Member member, String status) onSetStatus;
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: studio,
+      builder: (context, _) {
+        final member = studio.memberById(memberId);
+        if (member == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Üye profili')),
+            body: const Center(child: Text('Üye bulunamadı.')),
+          );
+        }
+        return _build(context, member);
+      },
+    );
+  }
+
+  Widget _build(BuildContext context, _Member member) {
     return DefaultTabController(
       length: 4,
       child: Scaffold(
@@ -670,115 +692,118 @@ class _MemberDetailScreen extends StatelessWidget {
             PopupMenuButton<void>(
               tooltip: 'Diğer işlemler',
               itemBuilder: (context) => [
-                PopupMenuItem(
-                  onTap: () => _confirmDelete(context),
-                  child: const Text('Üyeyi sil'),
-                ),
+                if (member.status != 'Aktif')
+                  PopupMenuItem(
+                    onTap: () => onSetStatus(member, 'active'),
+                    child: const Text('Aktif yap'),
+                  ),
+                if (!member.isPassive)
+                  PopupMenuItem(
+                    onTap: () => _confirmPassive(context, member),
+                    child: const Text('Pasife al'),
+                  ),
               ],
             ),
           ],
         ),
-        body: ListenableBuilder(
-          listenable: studio,
-          builder: (context, _) => Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  child: Row(
-                    children: [
-                      _Avatar(name: member.name, size: 52, color: _lime),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              member.name,
-                              style: const TextStyle(
-                                color: _ink,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              member.phone.isEmpty
-                                  ? member.plan
-                                  : '${member.plan} · ${member.phone}',
-                              style: const TextStyle(
-                                color: _muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _StatusBadge(label: member.status),
-                    ],
-                  ),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(22),
                 ),
-              ),
-              const TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.center,
-                labelColor: _ink,
-                unselectedLabelColor: _muted,
-                indicatorColor: _ink,
-                indicatorSize: TabBarIndicatorSize.label,
-                tabs: [
-                  Tab(text: 'Özet'),
-                  Tab(text: 'Antrenman'),
-                  Tab(text: 'Beslenme'),
-                  Tab(text: 'Ölçümler'),
-                ],
-              ),
-              Expanded(
-                child: TabBarView(
+                child: Row(
                   children: [
-                    _MemberOverview(
-                      member: member,
-                      upcoming: studio.upcomingFor(member),
-                      onPlanLesson: onPlanLesson,
+                    _Avatar(name: member.name, size: 52, color: _lime),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            member.name,
+                            style: const TextStyle(
+                              color: _ink,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            member.phone.isEmpty
+                                ? member.plan
+                                : '${member.plan} · ${member.phone}',
+                            style: const TextStyle(color: _muted, fontSize: 12),
+                          ),
+                        ],
+                      ),
                     ),
-                    _WorkoutTab(studio: studio, member: member),
-                    const _NutritionTab(),
-                    _MeasurementsTab(
-                      measurements: member.measurements,
-                      onAddMeasurement: () => _addMeasurement(context),
-                    ),
+                    _StatusBadge(label: member.status),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+            const TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.center,
+              labelColor: _ink,
+              unselectedLabelColor: _muted,
+              indicatorColor: _ink,
+              indicatorSize: TabBarIndicatorSize.label,
+              tabs: [
+                Tab(text: 'Özet'),
+                Tab(text: 'Antrenman'),
+                Tab(text: 'Beslenme'),
+                Tab(text: 'Ölçümler'),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _MemberOverview(
+                    member: member,
+                    upcoming: studio.upcomingFor(member),
+                    onPlanLesson: member.isPassive
+                        ? null
+                        : () => onPlanLesson(member),
+                  ),
+                  _WorkoutTab(studio: studio, member: member),
+                  const _NutritionTab(),
+                  _MeasurementsTab(
+                    measurements: member.measurements,
+                    onAddMeasurement: () => _addMeasurement(context, member),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Future<void> _addMeasurement(BuildContext context) async {
+  Future<void> _addMeasurement(BuildContext context, _Member member) async {
     final kg = await showDialog<double>(
       context: context,
       builder: (context) => const _AddMeasurementDialog(),
     );
-    if (kg == null) return;
-    studio.addMeasurement(member, _Measurement(kg, DateTime.now()));
+    if (kg == null || !context.mounted) return;
+    await _guard(context, () => studio.addMeasurement(member, kg));
   }
 
-  Future<void> _confirmDelete(BuildContext context) async {
+  Future<void> _confirmPassive(BuildContext context, _Member member) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('${member.name} silinsin mi?'),
+        title: Text('${member.name} pasife alınsın mı?'),
         content: const Text(
-          'Üye listeden kaldırılır. Planlanmış dersleri programda kalır.',
+          'Üye ve kayıtları silinmez; ders planlanacak üyeler arasında '
+          'görünmez. İstediğin zaman yeniden aktif yapabilirsin.',
         ),
         actions: [
           TextButton(
@@ -787,13 +812,13 @@ class _MemberDetailScreen extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: _danger),
-            child: const Text('Sil'),
+            style: FilledButton.styleFrom(backgroundColor: _ink),
+            child: const Text('Pasife al'),
           ),
         ],
       ),
     );
-    if (confirmed == true) onDelete();
+    if (confirmed == true) onSetStatus(member, 'passive');
   }
 }
 
@@ -806,7 +831,9 @@ class _MemberOverview extends StatelessWidget {
 
   final _Member member;
   final List<_Lesson> upcoming;
-  final VoidCallback onPlanLesson;
+
+  /// Null for passive members, who cannot get new lessons.
+  final VoidCallback? onPlanLesson;
 
   @override
   Widget build(BuildContext context) {
@@ -1104,11 +1131,13 @@ class _MetricCard extends StatelessWidget {
 class _AppointmentCard extends StatelessWidget {
   const _AppointmentCard({
     required this.appointment,
+    this.exercises = const [],
     this.onDelete,
     this.dimmed = false,
   });
 
   final _Appointment appointment;
+  final List<_Exercise> exercises;
   final VoidCallback? onDelete;
 
   /// Shown faded when the lesson has already started or finished.
@@ -1122,8 +1151,12 @@ class _AppointmentCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(19),
         child: InkWell(
-          onTap: () =>
-              _showAppointmentDetails(context, appointment, onDelete: onDelete),
+          onTap: () => _showAppointmentDetails(
+            context,
+            appointment,
+            exercises: exercises,
+            onDelete: onDelete,
+          ),
           borderRadius: BorderRadius.circular(19),
           child: Padding(
             padding: const EdgeInsets.all(15),
@@ -1514,11 +1547,13 @@ class _WorkoutTab extends StatelessWidget {
         existingTitles: member.workout.map((day) => day.title).toList(),
       ),
     );
-    if (title == null) return;
-    final day = _WorkoutDay(title: title);
-    studio.addWorkoutDay(member, day);
+    if (title == null || !context.mounted) return;
+    final day = await _guard(
+      context,
+      () => studio.addWorkoutDay(member, title),
+    );
     // A day is only useful with exercises, so continue straight to the first.
-    if (context.mounted) await _editExercise(context, day);
+    if (day != null && context.mounted) await _editExercise(context, day);
   }
 
   Future<void> _editExercise(
@@ -1526,34 +1561,63 @@ class _WorkoutTab extends StatelessWidget {
     _WorkoutDay day, [
     _Exercise? existing,
   ]) async {
-    final exercise = await _showFormSheet<_Exercise>(
+    final draft = await _showFormSheet<_Exercise>(
       context,
       _ExerciseSheet(dayTitle: day.title, initial: existing),
     );
-    if (exercise == null) return;
-    if (existing == null) {
-      studio.addExercise(day, exercise);
-    } else {
-      studio.replaceExercise(day, existing, exercise);
-    }
+    if (draft == null || !context.mounted) return;
+    await _guard(
+      context,
+      () => existing == null
+          ? studio.addExercise(day, draft)
+          : studio.replaceExercise(day, existing, draft),
+    );
   }
 
-  void _removeExercise(BuildContext context, _WorkoutDay day, _Exercise item) {
-    final index = studio.removeExercise(day, item);
+  Future<void> _removeExercise(
+    BuildContext context,
+    _WorkoutDay day,
+    _Exercise item,
+  ) async {
+    final removed = await _guard(context, () async {
+      await studio.removeExercise(day, item);
+      return true;
+    });
+    if (removed != true || !context.mounted) return;
     _showSnack(
       context,
       '${item.name} silindi.',
-      onUndo: () => studio.addExercise(day, item, index: index),
+      onUndo: () => _guard(context, () => studio.addExercise(day, item)),
     );
   }
 
-  void _removeDay(BuildContext context, _WorkoutDay day) {
-    final index = studio.removeWorkoutDay(member, day);
-    _showSnack(
-      context,
-      '${day.title} günü silindi.',
-      onUndo: () => studio.addWorkoutDay(member, day, index: index),
+  /// Asks first: a removed day cannot be restored with its exercises.
+  Future<void> _removeDay(BuildContext context, _WorkoutDay day) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${day.title} silinsin mi?'),
+        content: Text(
+          day.exercises.isEmpty
+              ? 'Bu antrenman günü kaldırılır.'
+              : 'Bu gün ve içindeki ${day.exercises.length} hareket '
+                    'kalıcı olarak silinir.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: _danger),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
     );
+    if (confirmed != true || !context.mounted) return;
+    await _guard(context, () => studio.removeWorkoutDay(member, day));
   }
 
   @override

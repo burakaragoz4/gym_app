@@ -1,0 +1,479 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+/// A failed API call. [message] is safe to show to the user.
+class ApiException implements Exception {
+  const ApiException(this.code, this.message);
+
+  /// Machine-readable reason, e.g. `lesson_time_conflict`, `not_found`,
+  /// `unauthorized` or `network`.
+  final String code;
+  final String message;
+
+  @override
+  String toString() => 'ApiException($code): $message';
+}
+
+class ApiExercise {
+  const ApiExercise({
+    required this.id,
+    required this.name,
+    required this.sets,
+    required this.reps,
+    required this.restSeconds,
+  });
+
+  factory ApiExercise.fromJson(Map<String, dynamic> json) => ApiExercise(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    sets: json['sets'] as int,
+    reps: json['reps'] as int,
+    restSeconds: json['rest_seconds'] as int,
+  );
+
+  final String id;
+  final String name;
+  final int sets;
+  final int reps;
+  final int restSeconds;
+}
+
+class ApiWorkoutDay {
+  ApiWorkoutDay({
+    required this.id,
+    required this.title,
+    required this.exercises,
+  });
+
+  factory ApiWorkoutDay.fromJson(Map<String, dynamic> json) => ApiWorkoutDay(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    exercises: [
+      for (final item in json['exercises'] as List<dynamic>)
+        ApiExercise.fromJson(item as Map<String, dynamic>),
+    ],
+  );
+
+  final String id;
+  final String title;
+  final List<ApiExercise> exercises;
+}
+
+class ApiMeasurement {
+  const ApiMeasurement({
+    required this.id,
+    required this.measuredOn,
+    required this.values,
+  });
+
+  factory ApiMeasurement.fromJson(Map<String, dynamic> json) => ApiMeasurement(
+    id: json['id'] as String,
+    measuredOn: DateTime.parse(json['measured_on'] as String),
+    values: {
+      for (final entry in (json['values'] as Map<String, dynamic>).entries)
+        entry.key: (entry.value as num).toDouble(),
+    },
+  );
+
+  final String id;
+
+  /// Local calendar date.
+  final DateTime measuredOn;
+
+  /// Field name (e.g. `weight_kg`) to value.
+  final Map<String, double> values;
+}
+
+class ApiMember {
+  ApiMember({
+    required this.id,
+    required this.fullName,
+    required this.phone,
+    required this.goal,
+    required this.status,
+    List<ApiWorkoutDay>? workoutDays,
+    List<ApiMeasurement>? measurements,
+  }) : workoutDays = workoutDays ?? [],
+       measurements = measurements ?? [];
+
+  factory ApiMember.fromJson(Map<String, dynamic> json) => ApiMember(
+    id: json['id'] as String,
+    fullName: json['full_name'] as String,
+    phone: json['phone'] as String? ?? '',
+    goal: json['goal'] as String?,
+    status: json['status'] as String,
+    workoutDays: [
+      for (final item in json['workout_days'] as List<dynamic>? ?? const [])
+        ApiWorkoutDay.fromJson(item as Map<String, dynamic>),
+    ],
+    measurements: [
+      for (final item in json['measurements'] as List<dynamic>? ?? const [])
+        ApiMeasurement.fromJson(item as Map<String, dynamic>),
+    ],
+  );
+
+  final String id;
+  final String fullName;
+  final String phone;
+  final String? goal;
+
+  /// `new`, `active` or `passive`.
+  final String status;
+
+  /// Only filled by [GymApi.member]; empty in list results.
+  final List<ApiWorkoutDay> workoutDays;
+
+  /// Newest first. Only filled by [GymApi.member]; empty in list results.
+  final List<ApiMeasurement> measurements;
+}
+
+class ApiLesson {
+  const ApiLesson({
+    required this.id,
+    required this.memberId,
+    required this.memberName,
+    required this.startsAt,
+    required this.endsAt,
+    required this.lessonType,
+    required this.note,
+    this.workoutDayId,
+    this.workoutDayTitle,
+  });
+
+  factory ApiLesson.fromJson(Map<String, dynamic> json) => ApiLesson(
+    id: json['id'] as String,
+    memberId: json['member_id'] as String,
+    memberName: json['member_name'] as String,
+    startsAt: DateTime.parse(json['starts_at'] as String).toLocal(),
+    endsAt: DateTime.parse(json['ends_at'] as String).toLocal(),
+    lessonType: json['lesson_type'] as String,
+    note: json['note'] as String? ?? '',
+    workoutDayId: json['workout_day_id'] as String?,
+    workoutDayTitle: json['workout_day_title'] as String?,
+  );
+
+  final String id;
+  final String memberId;
+  final String memberName;
+
+  /// Local time.
+  final DateTime startsAt;
+  final DateTime endsAt;
+  final String lessonType;
+  final String note;
+  final String? workoutDayId;
+  final String? workoutDayTitle;
+}
+
+/// Everything the trainer app needs from the backend. Every method throws an
+/// [ApiException] on failure.
+abstract class GymApi {
+  /// Members without their plans and measurements.
+  Future<List<ApiMember>> members();
+
+  /// One member with training plan and measurements.
+  Future<ApiMember> member(String id);
+
+  Future<ApiMember> createMember({
+    required String fullName,
+    String phone = '',
+    String? goal,
+  });
+
+  Future<ApiMember> updateMember(
+    String id, {
+    required String fullName,
+    required String phone,
+    required String? goal,
+    required String status,
+  });
+
+  Future<ApiWorkoutDay> addWorkoutDay(String memberId, String title);
+
+  Future<void> deleteWorkoutDay(String id);
+
+  Future<ApiExercise> addExercise(
+    String dayId, {
+    required String name,
+    required int sets,
+    required int reps,
+    required int restSeconds,
+  });
+
+  Future<ApiExercise> updateExercise(
+    String id, {
+    required String name,
+    required int sets,
+    required int reps,
+    required int restSeconds,
+  });
+
+  Future<void> deleteExercise(String id);
+
+  Future<ApiMeasurement> addMeasurement(
+    String memberId, {
+    required DateTime measuredOn,
+    required Map<String, double> values,
+  });
+
+  /// Lessons starting in `[from, to)`, soonest first.
+  Future<List<ApiLesson>> lessons(DateTime from, DateTime to);
+
+  /// Throws an [ApiException] with code `lesson_time_conflict` when the time
+  /// overlaps another lesson.
+  Future<ApiLesson> createLesson({
+    required String memberId,
+    required DateTime startsAt,
+    required int durationMinutes,
+    required String lessonType,
+    String note = '',
+    String? workoutDayId,
+  });
+
+  Future<void> deleteLesson(String id);
+}
+
+/// [GymApi] backed by the Rust backend's `/v1` endpoints.
+class HttpGymApi implements GymApi {
+  HttpGymApi({
+    required String baseUrl,
+    required String token,
+    http.Client? client,
+  }) : _baseUrl = baseUrl.endsWith('/')
+           ? baseUrl.substring(0, baseUrl.length - 1)
+           : baseUrl,
+       _token = token,
+       _client = client ?? http.Client();
+
+  static const _timeout = Duration(seconds: 15);
+
+  final String _baseUrl;
+  final String _token;
+  final http.Client _client;
+
+  static const _messages = {
+    'lesson_time_conflict': 'Bu saatte başka bir ders var.',
+    'not_found': 'Kayıt bulunamadı. Listeyi yenileyip tekrar dene.',
+    'unauthorized': 'Sunucu erişim anahtarını kabul etmedi.',
+    'auth_not_configured': 'Sunucuda erişim anahtarı tanımlı değil.',
+    'validation': 'Girilen bilgiler sunucu tarafından kabul edilmedi.',
+  };
+
+  Future<dynamic> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+  }) async {
+    final http.Response response;
+    try {
+      final uri = Uri.parse('$_baseUrl$path').replace(queryParameters: query);
+      final request = http.Request(method, uri)
+        ..headers['Authorization'] = 'Bearer $_token'
+        ..headers['Accept'] = 'application/json';
+      if (body != null) {
+        request
+          ..headers['Content-Type'] = 'application/json'
+          ..body = jsonEncode(body);
+      }
+      response = await http.Response.fromStream(
+        await _client.send(request).timeout(_timeout),
+      ).timeout(_timeout);
+    } on Exception {
+      throw const ApiException(
+        'network',
+        'Sunucuya ulaşılamadı. Bağlantını kontrol edip tekrar dene.',
+      );
+    }
+
+    final text = utf8.decode(response.bodyBytes, allowMalformed: true);
+    if (response.statusCode >= 400) {
+      var code = 'http_${response.statusCode}';
+      try {
+        final error = (jsonDecode(text) as Map<String, dynamic>)['error'];
+        code = (error as Map<String, dynamic>)['code'] as String;
+      } on Object {
+        // Not the API's error format (e.g. a proxy page); keep the HTTP code.
+      }
+      throw ApiException(
+        code,
+        _messages[code] ?? 'Sunucu hatası (${response.statusCode}).',
+      );
+    }
+    try {
+      return text.isEmpty ? null : jsonDecode(text);
+    } on FormatException {
+      throw const ApiException('bad_response', 'Sunucudan beklenmeyen yanıt.');
+    }
+  }
+
+  static String _date(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<List<ApiMember>> members() async {
+    final json = await _send('GET', '/v1/members') as List<dynamic>;
+    return [
+      for (final item in json) ApiMember.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<ApiMember> member(String id) async => ApiMember.fromJson(
+    await _send('GET', '/v1/members/$id') as Map<String, dynamic>,
+  );
+
+  @override
+  Future<ApiMember> createMember({
+    required String fullName,
+    String phone = '',
+    String? goal,
+  }) async => ApiMember.fromJson(
+    await _send(
+          'POST',
+          '/v1/members',
+          body: {'full_name': fullName, 'phone': phone, 'goal': goal},
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<ApiMember> updateMember(
+    String id, {
+    required String fullName,
+    required String phone,
+    required String? goal,
+    required String status,
+  }) async => ApiMember.fromJson(
+    await _send(
+          'PUT',
+          '/v1/members/$id',
+          body: {
+            'full_name': fullName,
+            'phone': phone,
+            'goal': goal,
+            'status': status,
+          },
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<ApiWorkoutDay> addWorkoutDay(String memberId, String title) async =>
+      ApiWorkoutDay.fromJson(
+        await _send(
+              'POST',
+              '/v1/members/$memberId/workout-days',
+              body: {'title': title},
+            )
+            as Map<String, dynamic>,
+      );
+
+  @override
+  Future<void> deleteWorkoutDay(String id) =>
+      _send('DELETE', '/v1/workout-days/$id');
+
+  Map<String, Object> _exerciseBody(
+    String name,
+    int sets,
+    int reps,
+    int restSeconds,
+  ) => {'name': name, 'sets': sets, 'reps': reps, 'rest_seconds': restSeconds};
+
+  @override
+  Future<ApiExercise> addExercise(
+    String dayId, {
+    required String name,
+    required int sets,
+    required int reps,
+    required int restSeconds,
+  }) async => ApiExercise.fromJson(
+    await _send(
+          'POST',
+          '/v1/workout-days/$dayId/exercises',
+          body: _exerciseBody(name, sets, reps, restSeconds),
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<ApiExercise> updateExercise(
+    String id, {
+    required String name,
+    required int sets,
+    required int reps,
+    required int restSeconds,
+  }) async => ApiExercise.fromJson(
+    await _send(
+          'PUT',
+          '/v1/exercises/$id',
+          body: _exerciseBody(name, sets, reps, restSeconds),
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<void> deleteExercise(String id) =>
+      _send('DELETE', '/v1/exercises/$id');
+
+  @override
+  Future<ApiMeasurement> addMeasurement(
+    String memberId, {
+    required DateTime measuredOn,
+    required Map<String, double> values,
+  }) async => ApiMeasurement.fromJson(
+    await _send(
+          'POST',
+          '/v1/members/$memberId/measurements',
+          body: {'measured_on': _date(measuredOn), 'values': values},
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<List<ApiLesson>> lessons(DateTime from, DateTime to) async {
+    final json =
+        await _send(
+              'GET',
+              '/v1/lessons',
+              query: {
+                'from': from.toUtc().toIso8601String(),
+                'to': to.toUtc().toIso8601String(),
+              },
+            )
+            as List<dynamic>;
+    return [
+      for (final item in json) ApiLesson.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<ApiLesson> createLesson({
+    required String memberId,
+    required DateTime startsAt,
+    required int durationMinutes,
+    required String lessonType,
+    String note = '',
+    String? workoutDayId,
+  }) async => ApiLesson.fromJson(
+    await _send(
+          'POST',
+          '/v1/lessons',
+          body: {
+            'member_id': memberId,
+            'starts_at': startsAt.toUtc().toIso8601String(),
+            'duration_minutes': durationMinutes,
+            'lesson_type': lessonType,
+            'note': note,
+            'workout_day_id': workoutDayId,
+          },
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<void> deleteLesson(String id) => _send('DELETE', '/v1/lessons/$id');
+}

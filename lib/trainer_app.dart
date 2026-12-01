@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'api.dart';
+import 'demo_api.dart';
+
 part 'trainer_screens.dart';
 part 'trainer_sheets.dart';
 
@@ -370,9 +373,11 @@ class _StatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: label == 'Yeni'
-            ? const Color(0xFFE9EEFA)
-            : const Color(0xFFEAF2DE),
+        color: switch (label) {
+          'Yeni' => const Color(0xFFE9EEFA),
+          'Pasif' => _line,
+          _ => const Color(0xFFEAF2DE),
+        },
         borderRadius: BorderRadius.circular(99),
       ),
       child: Text(
@@ -471,24 +476,6 @@ class _DetailInfoCard extends StatelessWidget {
   }
 }
 
-class _Appointment {
-  const _Appointment({
-    required this.time,
-    required this.memberName,
-    required this.title,
-    required this.note,
-    required this.color,
-    required this.sections,
-  });
-
-  final String time;
-  final String memberName;
-  final String title;
-  final String note;
-  final Color color;
-  final List<_SessionSection> sections;
-}
-
 class _SessionSection {
   const _SessionSection({
     required this.title,
@@ -506,254 +493,6 @@ class _SessionItem {
 
   final String title;
   final String detail;
-}
-
-class _Appointments {
-  static const ayse = _Appointment(
-    time: '09:00',
-    memberName: 'Ayşe Demir',
-    title: 'Üst vücut · 45 dk',
-    note: 'Göğüs ve sırt antrenmanı. Isınma için 10 dakika ayır.',
-    color: Color(0xFF86A956),
-    sections: [
-      _SessionSection(
-        title: 'Isınma',
-        icon: Icons.directions_walk_rounded,
-        items: [
-          _SessionItem(title: 'Hafif tempo yürüyüş', detail: '10 dakika'),
-          _SessionItem(title: 'Omuz mobilitesi', detail: '2 set × 10 tekrar'),
-        ],
-      ),
-      _SessionSection(
-        title: 'Antrenman',
-        icon: Icons.fitness_center_rounded,
-        items: [
-          _SessionItem(
-            title: 'Bench press',
-            detail: '3 set × 12 tekrar · 90 sn dinlenme',
-          ),
-          _SessionItem(
-            title: 'Lat pulldown',
-            detail: '3 set × 12 tekrar · 60 sn dinlenme',
-          ),
-          _SessionItem(
-            title: 'Dumbbell shoulder press',
-            detail: '3 set × 10 tekrar · 60 sn dinlenme',
-          ),
-        ],
-      ),
-      _SessionSection(
-        title: 'Soğuma',
-        icon: Icons.self_improvement_rounded,
-        items: [
-          _SessionItem(
-            title: 'Göğüs ve omuz esnetme',
-            detail: 'Her taraf 30 saniye · toplam 5 dakika',
-          ),
-        ],
-      ),
-    ],
-  );
-  static const can = _Appointment(
-    time: '11:30',
-    memberName: 'Can Yılmaz',
-    title: 'Kişisel antrenman · 60 dk',
-    note: 'Genel kondisyon ve hareket tekniği çalışması.',
-    color: Color(0xFF7B92C8),
-    sections: [
-      _SessionSection(
-        title: 'Isınma',
-        icon: Icons.directions_walk_rounded,
-        items: [
-          _SessionItem(title: 'Kürek ergometresi', detail: '8 dakika'),
-          _SessionItem(
-            title: 'Kalça ve ayak bileği mobilitesi',
-            detail: '5 dakika',
-          ),
-        ],
-      ),
-      _SessionSection(
-        title: 'Antrenman',
-        icon: Icons.fitness_center_rounded,
-        items: [
-          _SessionItem(
-            title: 'Goblet squat',
-            detail: '3 set × 12 tekrar · 75 sn dinlenme',
-          ),
-          _SessionItem(
-            title: 'Dumbbell row',
-            detail: '3 set × 10 tekrar · her kol',
-          ),
-          _SessionItem(
-            title: 'Bisiklet intervali',
-            detail: '6 tur · 30 sn hızlı / 60 sn rahat',
-          ),
-        ],
-      ),
-      _SessionSection(
-        title: 'Soğuma',
-        icon: Icons.self_improvement_rounded,
-        items: [_SessionItem(title: 'Nefes ve esneme', detail: '5 dakika')],
-      ),
-    ],
-  );
-  static const ece = _Appointment(
-    time: '16:00',
-    memberName: 'Ece Kaya',
-    title: 'Alt vücut · 45 dk',
-    note: 'Bacak ve core antrenmanı. Program notlarını gözden geçir.',
-    color: Color(0xFFD69973),
-    sections: [
-      _SessionSection(
-        title: 'Isınma',
-        icon: Icons.directions_walk_rounded,
-        items: [
-          _SessionItem(title: 'Eğimli yürüyüş', detail: '8 dakika'),
-          _SessionItem(
-            title: 'Vücut ağırlığı squat',
-            detail: '2 set × 10 tekrar',
-          ),
-        ],
-      ),
-      _SessionSection(
-        title: 'Antrenman',
-        icon: Icons.fitness_center_rounded,
-        items: [
-          _SessionItem(
-            title: 'Leg press',
-            detail: '3 set × 12 tekrar · 90 sn dinlenme',
-          ),
-          _SessionItem(
-            title: 'Romanian deadlift',
-            detail: '3 set × 10 tekrar · 90 sn dinlenme',
-          ),
-          _SessionItem(title: 'Plank', detail: '3 set × 35 saniye'),
-        ],
-      ),
-      _SessionSection(
-        title: 'Soğuma',
-        icon: Icons.self_improvement_rounded,
-        items: [_SessionItem(title: 'Bacak esnetme', detail: '5 dakika')],
-      ),
-    ],
-  );
-  static const mert = _Appointment(
-    time: '10:00',
-    memberName: 'Mert Aydın',
-    title: 'Özel ders · 45 dk',
-    note: 'Teknik odaklı antrenman.',
-    color: Color(0xFF86A956),
-    sections: [
-      _SessionSection(
-        title: 'Isınma',
-        icon: Icons.directions_walk_rounded,
-        items: [
-          _SessionItem(title: 'Hafif tempo yürüyüş', detail: '10 dakika'),
-          _SessionItem(
-            title: 'Dinamik omuz ısınması',
-            detail: '2 set × 10 tekrar',
-          ),
-        ],
-      ),
-      _SessionSection(
-        title: 'Antrenman',
-        icon: Icons.fitness_center_rounded,
-        items: [
-          _SessionItem(
-            title: 'Bench press',
-            detail: '3 set × 12 tekrar · 90 sn dinlenme',
-          ),
-          _SessionItem(
-            title: 'Seated row',
-            detail: '3 set × 12 tekrar · 60 sn dinlenme',
-          ),
-          _SessionItem(
-            title: 'Dumbbell curl',
-            detail: '3 set × 10 tekrar · 60 sn dinlenme',
-          ),
-        ],
-      ),
-      _SessionSection(
-        title: 'Soğuma',
-        icon: Icons.self_improvement_rounded,
-        items: [_SessionItem(title: 'Üst vücut esnetme', detail: '5 dakika')],
-      ),
-    ],
-  );
-  static const elif = _Appointment(
-    time: '14:30',
-    memberName: 'Elif Şahin',
-    title: 'Tanışma seansı · 30 dk',
-    note: 'Hedeflerini ve başlangıç programını konuş.',
-    color: Color(0xFFB88CC4),
-    sections: [
-      _SessionSection(
-        title: 'Tanışma',
-        icon: Icons.chat_bubble_outline_rounded,
-        items: [
-          _SessionItem(
-            title: 'Hedefleri ve beklentileri konuş',
-            detail: '10 dakika',
-          ),
-          _SessionItem(
-            title: 'Başlangıç hareket değerlendirmesi',
-            detail: '10 dakika',
-          ),
-          _SessionItem(title: 'İlk hafta planını belirle', detail: '10 dakika'),
-        ],
-      ),
-    ],
-  );
-  static const defaultSections = [
-    _SessionSection(
-      title: 'Isınma',
-      icon: Icons.directions_walk_rounded,
-      items: [
-        _SessionItem(title: 'Hafif tempo yürüyüş', detail: '10 dakika'),
-        _SessionItem(title: 'Dinamik esneme', detail: '5 dakika'),
-      ],
-    ),
-    _SessionSection(
-      title: 'Antrenman',
-      icon: Icons.fitness_center_rounded,
-      items: [
-        _SessionItem(
-          title: 'Bench press',
-          detail: '3 set × 12 tekrar · 90 sn dinlenme',
-        ),
-        _SessionItem(
-          title: 'Lat pulldown',
-          detail: '3 set × 12 tekrar · 60 sn dinlenme',
-        ),
-      ],
-    ),
-    _SessionSection(
-      title: 'Soğuma',
-      icon: Icons.self_improvement_rounded,
-      items: [_SessionItem(title: 'Esneme', detail: '5 dakika')],
-    ),
-  ];
-}
-
-Map<DateTime, List<_Appointment>> _createSchedule() {
-  final today = DateUtils.dateOnly(DateTime.now());
-  final monday = today.subtract(Duration(days: today.weekday - 1));
-  return {
-    monday: [_Appointments.ayse, _Appointments.can, _Appointments.ece],
-    DateTime(monday.year, monday.month, monday.day + 1): [
-      _Appointments.mert,
-      _Appointments.elif,
-    ],
-    DateTime(monday.year, monday.month, monday.day + 2): [
-      _Appointments.ayse,
-      _Appointments.ece,
-    ],
-    DateTime(monday.year, monday.month, monday.day + 3): [
-      _Appointments.can,
-      _Appointments.mert,
-    ],
-    DateTime(monday.year, monday.month, monday.day + 4): [_Appointments.elif],
-  };
 }
 
 DateTime _dateOnly(DateTime date) => DateTime(date.year, date.month, date.day);
@@ -790,391 +529,6 @@ const _monthNames = [
 
 const _noPlan = 'Program atanmadı';
 const _filterAll = 'Tümü';
-const _memberFilters = [_filterAll, 'Aktif', 'Yeni'];
-
-typedef _Lesson = ({DateTime day, _Appointment appointment});
-
-class _Measurement {
-  const _Measurement(this.kg, this.date);
-
-  final double kg;
-  final DateTime date;
-}
-
-class _Studio extends ChangeNotifier {
-  final List<_Member> members = [
-    _Member(
-      name: 'Ayşe Demir',
-      plan: 'Güç kazanımı',
-      status: 'Aktif',
-      measurements: [
-        _Measurement(72.4, _daysAgo(13)),
-        _Measurement(73.0, _daysAgo(41)),
-      ],
-      workout: [_sampleUpperBody(), _sampleLowerBody()],
-    ),
-    _Member(
-      name: 'Can Yılmaz',
-      plan: 'Genel kondisyon',
-      status: 'Aktif',
-      measurements: [_Measurement(84.1, _daysAgo(9))],
-      workout: [_sampleLowerBody()],
-    ),
-    _Member(
-      name: 'Ece Kaya',
-      plan: 'Yağ yakımı',
-      status: 'Aktif',
-      measurements: [
-        _Measurement(63.8, _daysAgo(6)),
-        _Measurement(65.2, _daysAgo(34)),
-      ],
-    ),
-    _Member(
-      name: 'Mert Aydın',
-      plan: 'Kas gelişimi',
-      status: 'Aktif',
-      measurements: [_Measurement(78.5, _daysAgo(20))],
-      workout: [_sampleUpperBody()],
-    ),
-    _Member(name: 'Elif Şahin', plan: 'Genel kondisyon', status: 'Yeni'),
-  ];
-
-  final Map<DateTime, List<_Appointment>> _schedule = _createSchedule();
-
-  List<_Appointment> appointmentsOn(DateTime day) =>
-      _schedule[_dateOnly(day)] ?? const [];
-
-  bool isSlotTaken(DateTime day, String time) =>
-      appointmentsOn(day).any((appointment) => appointment.time == time);
-
-  int lessonCountInWeek(DateTime day) {
-    final monday = _mondayOf(day);
-    var count = 0;
-    for (var offset = 0; offset < 7; offset++) {
-      count += appointmentsOn(_addDays(monday, offset)).length;
-    }
-    return count;
-  }
-
-  int get newMemberCount =>
-      members.where((member) => member.status == 'Yeni').length;
-
-  /// Lessons of today that have not started yet.
-  List<_Appointment> remainingToday() {
-    final now = DateTime.now();
-    final nowLabel = _timeLabel(TimeOfDay.fromDateTime(now));
-    return appointmentsOn(now)
-        .where((appointment) => appointment.time.compareTo(nowLabel) >= 0)
-        .toList();
-  }
-
-  /// Lessons of [member] from now on, soonest first.
-  List<_Lesson> upcomingFor(_Member member) {
-    final now = DateTime.now();
-    final today = _dateOnly(now);
-    final nowLabel = _timeLabel(TimeOfDay.fromDateTime(now));
-    final lessons = <_Lesson>[];
-    for (final entry in _schedule.entries) {
-      if (entry.key.isBefore(today)) continue;
-      for (final appointment in entry.value) {
-        if (appointment.memberName != member.name) continue;
-        if (entry.key == today && appointment.time.compareTo(nowLabel) < 0) {
-          continue;
-        }
-        lessons.add((day: entry.key, appointment: appointment));
-      }
-    }
-    lessons.sort((a, b) {
-      final byDay = a.day.compareTo(b.day);
-      return byDay != 0
-          ? byDay
-          : a.appointment.time.compareTo(b.appointment.time);
-    });
-    return lessons;
-  }
-
-  List<_Member> get membersWithoutLesson =>
-      members.where((member) => upcomingFor(member).isEmpty).toList();
-
-  void addAppointment(DateTime day, _Appointment appointment) {
-    _schedule.putIfAbsent(_dateOnly(day), () => [])
-      ..add(appointment)
-      ..sort((a, b) => a.time.compareTo(b.time));
-    notifyListeners();
-  }
-
-  void removeAppointment(DateTime day, _Appointment appointment) {
-    _schedule[_dateOnly(day)]?.remove(appointment);
-    notifyListeners();
-  }
-
-  void addMember(_Member member, {int index = 0}) {
-    members.insert(index.clamp(0, members.length), member);
-    notifyListeners();
-  }
-
-  /// Returns the position the member had, so the removal can be undone.
-  int removeMember(_Member member) {
-    final index = members.indexOf(member);
-    if (index >= 0) members.removeAt(index);
-    notifyListeners();
-    return index;
-  }
-
-  void addMeasurement(_Member member, _Measurement measurement) {
-    member.measurements.insert(0, measurement);
-    notifyListeners();
-  }
-
-  void addWorkoutDay(_Member member, _WorkoutDay day, {int? index}) {
-    member.workout.insert(index ?? member.workout.length, day);
-    notifyListeners();
-  }
-
-  /// Returns the position the day had, so the removal can be undone.
-  int removeWorkoutDay(_Member member, _WorkoutDay day) {
-    final index = member.workout.indexOf(day);
-    if (index >= 0) member.workout.removeAt(index);
-    notifyListeners();
-    return index;
-  }
-
-  void addExercise(_WorkoutDay day, _Exercise exercise, {int? index}) {
-    day.exercises.insert(index ?? day.exercises.length, exercise);
-    notifyListeners();
-  }
-
-  void replaceExercise(_WorkoutDay day, _Exercise old, _Exercise updated) {
-    final index = day.exercises.indexOf(old);
-    if (index < 0) return;
-    day.exercises[index] = updated;
-    notifyListeners();
-  }
-
-  /// Returns the position the exercise had, so the removal can be undone.
-  int removeExercise(_WorkoutDay day, _Exercise exercise) {
-    final index = day.exercises.indexOf(exercise);
-    if (index >= 0) day.exercises.removeAt(index);
-    notifyListeners();
-    return index;
-  }
-}
-
-class TrainerApp extends StatefulWidget {
-  const TrainerApp({super.key});
-
-  @override
-  State<TrainerApp> createState() => _TrainerAppState();
-}
-
-class _TrainerAppState extends State<TrainerApp> {
-  final _studio = _Studio();
-  int _selectedTab = 0;
-  DateTime _selectedDay = _dateOnly(DateTime.now());
-  String _memberFilter = _filterAll;
-
-  @override
-  void dispose() {
-    _studio.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _studio,
-      builder: (context, _) => Scaffold(
-        body: SafeArea(
-          child: IndexedStack(
-            index: _selectedTab,
-            children: [
-              _HomeScreen(
-                studio: _studio,
-                onOpenSchedule: _openToday,
-                onOpenMembers: () => _openMembers(_filterAll),
-                onOpenNewMembers: () => _openMembers('Yeni'),
-                onAddMember: _addMember,
-                onAddAppointment: () =>
-                    _addAppointment(day: _dateOnly(DateTime.now())),
-                onDeleteAppointment: (appointment) =>
-                    _deleteAppointment(_dateOnly(DateTime.now()), appointment),
-                onOpenMember: _openMember,
-                onOpenReminders: _openReminders,
-              ),
-              _ScheduleScreen(
-                studio: _studio,
-                selectedDay: _selectedDay,
-                onSelectDay: (day) => setState(() {
-                  _selectedDay = _dateOnly(day);
-                }),
-                onAddAppointment: () => _addAppointment(day: _selectedDay),
-                onDeleteAppointment: (appointment) =>
-                    _deleteAppointment(_selectedDay, appointment),
-              ),
-              _MembersScreen(
-                members: _studio.members,
-                filter: _memberFilter,
-                onFilterChanged: (filter) => setState(() {
-                  _memberFilter = filter;
-                }),
-                onAddMember: _addMember,
-                onOpenMember: _openMember,
-              ),
-              _ProfileScreen(studio: _studio),
-            ],
-          ),
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedTab,
-          onDestinationSelected: (index) => setState(() {
-            _selectedTab = index;
-          }),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.grid_view_rounded),
-              selectedIcon: Icon(Icons.grid_view_rounded),
-              label: 'Ana sayfa',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.calendar_month_outlined),
-              selectedIcon: Icon(Icons.calendar_month_rounded),
-              label: 'Program',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.people_outline_rounded),
-              selectedIcon: Icon(Icons.people_rounded),
-              label: 'Üyeler',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded),
-              label: 'Profil',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _openToday() {
-    setState(() {
-      _selectedTab = 1;
-      _selectedDay = _dateOnly(DateTime.now());
-    });
-  }
-
-  void _openMembers(String filter) {
-    setState(() {
-      _selectedTab = 2;
-      _memberFilter = filter;
-    });
-  }
-
-  void _notify(String message, {VoidCallback? onUndo}) {
-    _showSnack(context, message, onUndo: onUndo);
-  }
-
-  Future<void> _addMember() async {
-    final member = await _showFormSheet<_Member>(
-      context,
-      _AddMemberSheet(
-        existingNames: _studio.members.map((member) => member.name).toList(),
-      ),
-    );
-    if (member == null || !mounted) return;
-
-    _studio.addMember(member);
-    _openMembers(_filterAll);
-    _notify('${member.name} üyelere eklendi.');
-  }
-
-  Future<void> _addAppointment({required DateTime day, _Member? member}) async {
-    if (_studio.members.isEmpty) {
-      _notify('Ders planlamak için önce bir üye ekle.');
-      return;
-    }
-    final lesson = await _showFormSheet<_Lesson>(
-      context,
-      _AddAppointmentSheet(
-        studio: _studio,
-        initialDay: day,
-        initialMember: member,
-      ),
-    );
-    if (lesson == null || !mounted) return;
-
-    _studio.addAppointment(lesson.day, lesson.appointment);
-    setState(() {
-      _selectedDay = lesson.day;
-    });
-    _notify(
-      '${_relativeDay(lesson.day)} ${lesson.appointment.time} dersi eklendi.',
-      onUndo: () => _studio.removeAppointment(lesson.day, lesson.appointment),
-    );
-  }
-
-  void _deleteAppointment(DateTime day, _Appointment appointment) {
-    _studio.removeAppointment(day, appointment);
-    _notify(
-      '${appointment.memberName} ${appointment.time} dersi silindi.',
-      onUndo: () => _studio.addAppointment(day, appointment),
-    );
-  }
-
-  void _openMember(_Member member) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => _MemberDetailScreen(
-          studio: _studio,
-          member: member,
-          onPlanLesson: () =>
-              _addAppointment(day: _dateOnly(DateTime.now()), member: member),
-          onDelete: () => _deleteMember(member),
-        ),
-      ),
-    );
-  }
-
-  void _deleteMember(_Member member) {
-    Navigator.of(context).pop();
-    final index = _studio.removeMember(member);
-    _notify(
-      '${member.name} silindi.',
-      onUndo: () => _studio.addMember(member, index: index),
-    );
-  }
-
-  void _openReminders() {
-    final today = _dateOnly(DateTime.now());
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.white,
-      builder: (sheetContext) => _RemindersSheet(
-        lessons: _studio.remainingToday(),
-        members: _studio.membersWithoutLesson,
-        onOpenLesson: (appointment) {
-          Navigator.of(sheetContext).pop();
-          _showAppointmentDetails(
-            context,
-            appointment,
-            onDelete: () => _deleteAppointment(today, appointment),
-          );
-        },
-        onOpenMember: (member) {
-          Navigator.of(sheetContext).pop();
-          _openMember(member);
-        },
-      ),
-    );
-  }
-}
-
-DateTime _daysAgo(int days) {
-  final now = DateTime.now();
-  return DateTime(now.year, now.month, now.day - days);
-}
 
 DateTime _addDays(DateTime day, int days) =>
     DateTime(day.year, day.month, day.day + days);
@@ -1222,74 +576,6 @@ String _searchKey(String text) {
   return key;
 }
 
-class _Exercise {
-  const _Exercise({
-    required this.name,
-    required this.sets,
-    required this.reps,
-    required this.restSeconds,
-  });
-
-  final String name;
-  final int sets;
-  final int reps;
-  final int restSeconds;
-
-  String get detail => restSeconds == 0
-      ? '$sets set × $reps tekrar'
-      : '$sets set × $reps tekrar · $restSeconds sn dinlenme';
-}
-
-/// One training day of a member's plan, e.g. "Üst vücut".
-class _WorkoutDay {
-  _WorkoutDay({required this.title, List<_Exercise>? exercises})
-    : exercises = exercises ?? [];
-
-  final String title;
-  final List<_Exercise> exercises;
-}
-
-class _Member {
-  _Member({
-    required this.name,
-    required this.plan,
-    required this.status,
-    this.phone = '',
-    List<_Measurement>? measurements,
-    List<_WorkoutDay>? workout,
-  }) : measurements = measurements ?? [],
-       workout = workout ?? [];
-
-  final String name;
-  final String plan;
-  final String status;
-  final String phone;
-
-  /// Newest first.
-  final List<_Measurement> measurements;
-
-  /// The member's own training plan, edited from the profile.
-  final List<_WorkoutDay> workout;
-}
-
-_WorkoutDay _sampleUpperBody() => _WorkoutDay(
-  title: 'Üst vücut',
-  exercises: const [
-    _Exercise(name: 'Göğüs press', sets: 3, reps: 10, restSeconds: 90),
-    _Exercise(name: 'Lat pulldown', sets: 3, reps: 12, restSeconds: 60),
-    _Exercise(name: 'Omuz press', sets: 3, reps: 10, restSeconds: 60),
-  ].toList(),
-);
-
-_WorkoutDay _sampleLowerBody() => _WorkoutDay(
-  title: 'Alt vücut',
-  exercises: const [
-    _Exercise(name: 'Leg press', sets: 3, reps: 12, restSeconds: 90),
-    _Exercise(name: 'Romanian deadlift', sets: 3, reps: 10, restSeconds: 90),
-    _Exercise(name: 'Plank', sets: 3, reps: 1, restSeconds: 45),
-  ].toList(),
-);
-
 void _showSnack(BuildContext context, String message, {VoidCallback? onUndo}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -1312,4 +598,791 @@ Future<T?> _showFormSheet<T>(BuildContext context, Widget sheet) {
     backgroundColor: Colors.white,
     builder: (context) => sheet,
   );
+}
+
+const _statusLabels = {'new': 'Yeni', 'active': 'Aktif', 'passive': 'Pasif'};
+const _memberFilters = [_filterAll, 'Aktif', 'Yeni', 'Pasif'];
+
+typedef _Lesson = ({DateTime day, _Appointment appointment});
+
+/// What the lesson form collects; the store turns it into a saved lesson.
+typedef _LessonDraft = ({
+  _Member member,
+  DateTime startsAt,
+  int durationMinutes,
+  String lessonType,
+  String note,
+  _WorkoutDay? workout,
+});
+
+class _Measurement {
+  const _Measurement(this.kg, this.date);
+
+  final double kg;
+  final DateTime date;
+}
+
+class _Exercise {
+  const _Exercise({
+    required this.name,
+    required this.sets,
+    required this.reps,
+    required this.restSeconds,
+    this.id = '',
+  });
+
+  factory _Exercise.fromApi(ApiExercise exercise) => _Exercise(
+    id: exercise.id,
+    name: exercise.name,
+    sets: exercise.sets,
+    reps: exercise.reps,
+    restSeconds: exercise.restSeconds,
+  );
+
+  /// Empty until the exercise is saved.
+  final String id;
+  final String name;
+  final int sets;
+  final int reps;
+  final int restSeconds;
+
+  String get detail => restSeconds == 0
+      ? '$sets set × $reps tekrar'
+      : '$sets set × $reps tekrar · $restSeconds sn dinlenme';
+}
+
+/// One training day of a member's plan, e.g. "Üst vücut".
+class _WorkoutDay {
+  _WorkoutDay({
+    required this.id,
+    required this.title,
+    List<_Exercise>? exercises,
+  }) : exercises = exercises ?? [];
+
+  final String id;
+  final String title;
+  final List<_Exercise> exercises;
+}
+
+class _Member {
+  _Member({
+    required this.id,
+    required this.name,
+    required this.plan,
+    required this.status,
+    this.phone = '',
+    List<_Measurement>? measurements,
+    List<_WorkoutDay>? workout,
+  }) : measurements = measurements ?? [],
+       workout = workout ?? [];
+
+  /// [previous] supplies the plan and measurements when [member] comes from a
+  /// call that does not return them.
+  factory _Member.fromApi(ApiMember member, {_Member? previous}) => _Member(
+    id: member.id,
+    name: member.fullName,
+    plan: member.goal ?? _noPlan,
+    status: _statusLabels[member.status] ?? member.status,
+    phone: member.phone,
+    measurements:
+        previous?.measurements ??
+        [
+          for (final measurement in member.measurements)
+            if (measurement.values['weight_kg'] case final kg?)
+              _Measurement(kg, measurement.measuredOn),
+        ],
+    workout:
+        previous?.workout ??
+        [
+          for (final day in member.workoutDays)
+            _WorkoutDay(
+              id: day.id,
+              title: day.title,
+              exercises: day.exercises.map(_Exercise.fromApi).toList(),
+            ),
+        ],
+  );
+
+  final String id;
+  final String name;
+  final String plan;
+
+  /// Display label: "Yeni", "Aktif" or "Pasif".
+  final String status;
+  final String phone;
+
+  /// Weight history, newest first.
+  final List<_Measurement> measurements;
+
+  /// The member's own training plan, edited from the profile.
+  final List<_WorkoutDay> workout;
+
+  bool get isPassive => status == 'Pasif';
+}
+
+class _Appointment {
+  const _Appointment({
+    required this.id,
+    required this.memberId,
+    required this.memberName,
+    required this.startsAt,
+    required this.durationMinutes,
+    required this.lessonType,
+    required this.note,
+    this.workoutDayId,
+    this.workoutTitle,
+  });
+
+  factory _Appointment.fromApi(ApiLesson lesson) => _Appointment(
+    id: lesson.id,
+    memberId: lesson.memberId,
+    memberName: lesson.memberName,
+    startsAt: lesson.startsAt,
+    durationMinutes: lesson.endsAt.difference(lesson.startsAt).inMinutes,
+    lessonType: lesson.lessonType,
+    note: lesson.note,
+    workoutDayId: lesson.workoutDayId,
+    workoutTitle: lesson.workoutDayTitle,
+  );
+
+  final String id;
+  final String memberId;
+  final String memberName;
+  final DateTime startsAt;
+  final int durationMinutes;
+  final String lessonType;
+  final String note;
+  final String? workoutDayId;
+  final String? workoutTitle;
+
+  DateTime get day => _dateOnly(startsAt);
+  String get time => _timeLabel(TimeOfDay.fromDateTime(startsAt));
+  String get title => '${workoutTitle ?? lessonType} · $durationMinutes dk';
+  Color get color => _lessonTypes[lessonType] ?? const Color(0xFF86A956);
+}
+
+/// The app's data, loaded from and saved through a [GymApi]. Screens listen to
+/// it so every tab and any open member profile stay in sync. Methods that save
+/// throw an [ApiException] and leave the data unchanged when the call fails.
+class _Studio extends ChangeNotifier {
+  _Studio(this._api);
+
+  final GymApi _api;
+
+  /// Weeks fetched at startup, beginning with the current one.
+  static const _initialWeeks = 4;
+
+  bool loading = true;
+
+  /// Why the initial load failed, or null.
+  String? loadError;
+
+  final List<_Member> members = [];
+  final Map<DateTime, List<_Appointment>> _schedule = {};
+  final Set<DateTime> _loadedWeeks = {};
+
+  /// True when running on built-in sample data that is never saved.
+  bool get isDemo => _api is InMemoryGymApi;
+
+  Future<void> load() async {
+    loading = true;
+    loadError = null;
+    notifyListeners();
+    try {
+      final list = await _api.members();
+      final details = await Future.wait(
+        list.map((member) => _api.member(member.id)),
+      );
+      members
+        ..clear()
+        ..addAll(details.map(_Member.fromApi));
+      _schedule.clear();
+      _loadedWeeks.clear();
+      await _loadWeeks(_mondayOf(DateTime.now()), _initialWeeks);
+    } on ApiException catch (error) {
+      loadError = error.message;
+    }
+    loading = false;
+    notifyListeners();
+  }
+
+  Future<void> _loadWeeks(DateTime monday, int count) async {
+    final lessons = await _api.lessons(monday, _addDays(monday, 7 * count));
+    for (var day = 0; day < 7 * count; day++) {
+      _schedule.remove(_addDays(monday, day));
+    }
+    for (var week = 0; week < count; week++) {
+      _loadedWeeks.add(_addDays(monday, 7 * week));
+    }
+    for (final lesson in lessons) {
+      _schedule
+          .putIfAbsent(_dateOnly(lesson.startsAt), () => [])
+          .add(_Appointment.fromApi(lesson));
+    }
+  }
+
+  /// Fetches the lessons of the week containing [day] if not loaded yet.
+  Future<void> ensureWeekLoaded(DateTime day) async {
+    final monday = _mondayOf(day);
+    if (_loadedWeeks.contains(monday)) return;
+    await _loadWeeks(monday, 1);
+    notifyListeners();
+  }
+
+  List<_Member> get activeMembers =>
+      members.where((member) => !member.isPassive).toList();
+
+  List<_Appointment> appointmentsOn(DateTime day) =>
+      _schedule[_dateOnly(day)] ?? const [];
+
+  bool isSlotTaken(DateTime day, String time) =>
+      appointmentsOn(day).any((appointment) => appointment.time == time);
+
+  /// Exercises of the training day linked to [appointment], if any.
+  List<_Exercise> exercisesFor(_Appointment appointment) {
+    for (final member in members) {
+      if (member.id != appointment.memberId) continue;
+      for (final day in member.workout) {
+        if (day.id == appointment.workoutDayId) return day.exercises;
+      }
+    }
+    return const [];
+  }
+
+  int lessonCountInWeek(DateTime day) {
+    final monday = _mondayOf(day);
+    var count = 0;
+    for (var offset = 0; offset < 7; offset++) {
+      count += appointmentsOn(_addDays(monday, offset)).length;
+    }
+    return count;
+  }
+
+  int get newMemberCount =>
+      members.where((member) => member.status == 'Yeni').length;
+
+  /// Lessons of today that have not started yet.
+  List<_Appointment> remainingToday() {
+    final now = DateTime.now();
+    return appointmentsOn(
+      now,
+    ).where((appointment) => !appointment.startsAt.isBefore(now)).toList();
+  }
+
+  /// Loaded lessons of [member] from now on, soonest first.
+  List<_Lesson> upcomingFor(_Member member) {
+    final now = DateTime.now();
+    final lessons = <_Lesson>[
+      for (final entry in _schedule.entries)
+        for (final appointment in entry.value)
+          if (appointment.memberId == member.id &&
+              !appointment.startsAt.isBefore(now))
+            (day: entry.key, appointment: appointment),
+    ];
+    lessons.sort(
+      (a, b) => a.appointment.startsAt.compareTo(b.appointment.startsAt),
+    );
+    return lessons;
+  }
+
+  List<_Member> get membersWithoutLesson =>
+      activeMembers.where((member) => upcomingFor(member).isEmpty).toList();
+
+  void _insertAppointment(_Appointment appointment) {
+    _schedule.putIfAbsent(appointment.day, () => [])
+      ..add(appointment)
+      ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    notifyListeners();
+  }
+
+  Future<_Appointment> _createLesson({
+    required String memberId,
+    required DateTime startsAt,
+    required int durationMinutes,
+    required String lessonType,
+    required String note,
+    required String? workoutDayId,
+  }) async {
+    final appointment = _Appointment.fromApi(
+      await _api.createLesson(
+        memberId: memberId,
+        startsAt: startsAt,
+        durationMinutes: durationMinutes,
+        lessonType: lessonType,
+        note: note,
+        workoutDayId: workoutDayId,
+      ),
+    );
+    _insertAppointment(appointment);
+    return appointment;
+  }
+
+  Future<_Appointment> addAppointment(_LessonDraft draft) => _createLesson(
+    memberId: draft.member.id,
+    startsAt: draft.startsAt,
+    durationMinutes: draft.durationMinutes,
+    lessonType: draft.lessonType,
+    note: draft.note,
+    workoutDayId: draft.workout?.id,
+  );
+
+  /// Saves a removed lesson again (used by "Geri al").
+  Future<_Appointment> restoreAppointment(_Appointment appointment) =>
+      _createLesson(
+        memberId: appointment.memberId,
+        startsAt: appointment.startsAt,
+        durationMinutes: appointment.durationMinutes,
+        lessonType: appointment.lessonType,
+        note: appointment.note,
+        workoutDayId: appointment.workoutDayId,
+      );
+
+  Future<void> removeAppointment(_Appointment appointment) async {
+    await _api.deleteLesson(appointment.id);
+    _schedule[appointment.day]?.removeWhere(
+      (item) => item.id == appointment.id,
+    );
+    notifyListeners();
+  }
+
+  Future<_Member> addMember({
+    required String name,
+    required String phone,
+    required String? goal,
+  }) async {
+    final member = _Member.fromApi(
+      await _api.createMember(fullName: name, phone: phone, goal: goal),
+    );
+    members.insert(0, member);
+    notifyListeners();
+    return member;
+  }
+
+  /// Changes the status to `new`, `active` or `passive` and returns the
+  /// updated member, which replaces [member] in [members].
+  Future<_Member> setMemberStatus(_Member member, String status) async {
+    final updated = _Member.fromApi(
+      await _api.updateMember(
+        member.id,
+        fullName: member.name,
+        phone: member.phone,
+        goal: member.plan == _noPlan ? null : member.plan,
+        status: status,
+      ),
+      previous: member,
+    );
+    final index = members.indexWhere((item) => item.id == member.id);
+    if (index >= 0) members[index] = updated;
+    notifyListeners();
+    return updated;
+  }
+
+  /// The current object for the member with [id]; members are replaced when
+  /// their status changes.
+  _Member? memberById(String id) {
+    for (final member in members) {
+      if (member.id == id) return member;
+    }
+    return null;
+  }
+
+  Future<void> addMeasurement(_Member member, double kg) async {
+    final saved = await _api.addMeasurement(
+      member.id,
+      measuredOn: _dateOnly(DateTime.now()),
+      values: {'weight_kg': kg},
+    );
+    member.measurements.insert(0, _Measurement(kg, saved.measuredOn));
+    notifyListeners();
+  }
+
+  Future<_WorkoutDay> addWorkoutDay(_Member member, String title) async {
+    final saved = await _api.addWorkoutDay(member.id, title);
+    final day = _WorkoutDay(id: saved.id, title: saved.title);
+    member.workout.add(day);
+    notifyListeners();
+    return day;
+  }
+
+  Future<void> removeWorkoutDay(_Member member, _WorkoutDay day) async {
+    await _api.deleteWorkoutDay(day.id);
+    member.workout.remove(day);
+    // Lessons that used this day keep their time but lose the link.
+    for (final entry in _schedule.entries) {
+      for (var index = 0; index < entry.value.length; index++) {
+        final lesson = entry.value[index];
+        if (lesson.workoutDayId != day.id) continue;
+        entry.value[index] = _Appointment(
+          id: lesson.id,
+          memberId: lesson.memberId,
+          memberName: lesson.memberName,
+          startsAt: lesson.startsAt,
+          durationMinutes: lesson.durationMinutes,
+          lessonType: lesson.lessonType,
+          note: lesson.note,
+        );
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> addExercise(_WorkoutDay day, _Exercise draft) async {
+    final saved = await _api.addExercise(
+      day.id,
+      name: draft.name,
+      sets: draft.sets,
+      reps: draft.reps,
+      restSeconds: draft.restSeconds,
+    );
+    day.exercises.add(_Exercise.fromApi(saved));
+    notifyListeners();
+  }
+
+  Future<void> replaceExercise(
+    _WorkoutDay day,
+    _Exercise old,
+    _Exercise draft,
+  ) async {
+    final saved = await _api.updateExercise(
+      old.id,
+      name: draft.name,
+      sets: draft.sets,
+      reps: draft.reps,
+      restSeconds: draft.restSeconds,
+    );
+    final index = day.exercises.indexWhere((item) => item.id == old.id);
+    if (index >= 0) day.exercises[index] = _Exercise.fromApi(saved);
+    notifyListeners();
+  }
+
+  Future<void> removeExercise(_WorkoutDay day, _Exercise exercise) async {
+    await _api.deleteExercise(exercise.id);
+    day.exercises.removeWhere((item) => item.id == exercise.id);
+    notifyListeners();
+  }
+}
+
+/// Runs a save and reports a failure to the user. Returns null when it failed.
+Future<T?> _guard<T>(BuildContext context, Future<T> Function() action) async {
+  try {
+    return await action();
+  } on ApiException catch (error) {
+    if (context.mounted) _showSnack(context, error.message);
+    return null;
+  }
+}
+
+class TrainerApp extends StatefulWidget {
+  const TrainerApp({super.key, required this.api});
+
+  final GymApi api;
+
+  @override
+  State<TrainerApp> createState() => _TrainerAppState();
+}
+
+class _TrainerAppState extends State<TrainerApp> {
+  late final _studio = _Studio(widget.api);
+  int _selectedTab = 0;
+  DateTime _selectedDay = _dateOnly(DateTime.now());
+  String _memberFilter = _filterAll;
+
+  @override
+  void initState() {
+    super.initState();
+    _studio.load();
+  }
+
+  @override
+  void dispose() {
+    _studio.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _studio,
+      builder: (context, _) {
+        if (_studio.loading) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator(color: _ink)),
+          );
+        }
+        if (_studio.loadError case final error?) {
+          return _LoadErrorScreen(message: error, onRetry: _studio.load);
+        }
+        return _buildShell();
+      },
+    );
+  }
+
+  Widget _buildShell() {
+    return Scaffold(
+      body: SafeArea(
+        child: IndexedStack(
+          index: _selectedTab,
+          children: [
+            _HomeScreen(
+              studio: _studio,
+              onOpenSchedule: _openToday,
+              onOpenMembers: () => _openMembers(_filterAll),
+              onOpenNewMembers: () => _openMembers('Yeni'),
+              onAddMember: _addMember,
+              onAddAppointment: () =>
+                  _addAppointment(day: _dateOnly(DateTime.now())),
+              onDeleteAppointment: _deleteAppointment,
+              onOpenMember: _openMember,
+              onOpenReminders: _openReminders,
+            ),
+            _ScheduleScreen(
+              studio: _studio,
+              selectedDay: _selectedDay,
+              onSelectDay: _selectDay,
+              onAddAppointment: () => _addAppointment(day: _selectedDay),
+              onDeleteAppointment: _deleteAppointment,
+            ),
+            _MembersScreen(
+              studio: _studio,
+              filter: _memberFilter,
+              onFilterChanged: (filter) => setState(() {
+                _memberFilter = filter;
+              }),
+              onAddMember: _addMember,
+              onOpenMember: _openMember,
+            ),
+            _ProfileScreen(studio: _studio),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTab,
+        onDestinationSelected: (index) => setState(() {
+          _selectedTab = index;
+        }),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_rounded),
+            selectedIcon: Icon(Icons.grid_view_rounded),
+            label: 'Ana sayfa',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.calendar_month_outlined),
+            selectedIcon: Icon(Icons.calendar_month_rounded),
+            label: 'Program',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.people_outline_rounded),
+            selectedIcon: Icon(Icons.people_rounded),
+            label: 'Üyeler',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Profil',
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _selectDay(DateTime day) {
+    setState(() {
+      _selectedDay = _dateOnly(day);
+    });
+    _guard(context, () => _studio.ensureWeekLoaded(day));
+  }
+
+  void _openToday() {
+    setState(() {
+      _selectedTab = 1;
+      _selectedDay = _dateOnly(DateTime.now());
+    });
+  }
+
+  void _openMembers(String filter) {
+    setState(() {
+      _selectedTab = 2;
+      _memberFilter = filter;
+    });
+  }
+
+  void _notify(String message, {VoidCallback? onUndo}) {
+    _showSnack(context, message, onUndo: onUndo);
+  }
+
+  Future<void> _addMember() async {
+    final draft = await _showFormSheet<_MemberDraft>(
+      context,
+      _AddMemberSheet(
+        existingNames: _studio.members.map((member) => member.name).toList(),
+      ),
+    );
+    if (draft == null || !mounted) return;
+
+    final member = await _guard(
+      context,
+      () => _studio.addMember(
+        name: draft.name,
+        phone: draft.phone,
+        goal: draft.goal,
+      ),
+    );
+    if (member == null || !mounted) return;
+    _openMembers(_filterAll);
+    _notify('${member.name} üyelere eklendi.');
+  }
+
+  Future<void> _addAppointment({required DateTime day, _Member? member}) async {
+    if (_studio.activeMembers.isEmpty) {
+      _notify('Ders planlamak için önce bir üye ekle.');
+      return;
+    }
+    final draft = await _showFormSheet<_LessonDraft>(
+      context,
+      _AddAppointmentSheet(
+        studio: _studio,
+        initialDay: day,
+        initialMember: member,
+      ),
+    );
+    if (draft == null || !mounted) return;
+
+    final appointment = await _guard(
+      context,
+      () => _studio.addAppointment(draft),
+    );
+    if (appointment == null || !mounted) return;
+    setState(() {
+      _selectedDay = appointment.day;
+    });
+    _notify(
+      '${_relativeDay(appointment.day)} ${appointment.time} dersi eklendi.',
+      onUndo: () =>
+          _guard(context, () => _studio.removeAppointment(appointment)),
+    );
+  }
+
+  Future<void> _deleteAppointment(_Appointment appointment) async {
+    final removed = await _guard(context, () async {
+      await _studio.removeAppointment(appointment);
+      return true;
+    });
+    if (removed != true || !mounted) return;
+    _notify(
+      '${appointment.memberName} ${appointment.time} dersi silindi.',
+      onUndo: () =>
+          _guard(context, () => _studio.restoreAppointment(appointment)),
+    );
+  }
+
+  void _showLesson(_Appointment appointment) {
+    _showAppointmentDetails(
+      context,
+      appointment,
+      exercises: _studio.exercisesFor(appointment),
+      onDelete: () => _deleteAppointment(appointment),
+    );
+  }
+
+  void _openMember(_Member member) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => _MemberDetailScreen(
+          studio: _studio,
+          memberId: member.id,
+          onPlanLesson: (current) =>
+              _addAppointment(day: _dateOnly(DateTime.now()), member: current),
+          onSetStatus: _setMemberStatus,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _setMemberStatus(_Member member, String status) async {
+    final previous = _statusLabels.entries
+        .firstWhere((entry) => entry.value == member.status)
+        .key;
+    final updated = await _guard(
+      context,
+      () => _studio.setMemberStatus(member, status),
+    );
+    if (updated == null || !mounted) return;
+    _notify(
+      '${updated.name} artık ${updated.status.toLowerCase()}.',
+      onUndo: () =>
+          _guard(context, () => _studio.setMemberStatus(updated, previous)),
+    );
+  }
+
+  void _openReminders() {
+    _showFormSheet<void>(
+      context,
+      Builder(
+        builder: (sheetContext) => _RemindersSheet(
+          lessons: _studio.remainingToday(),
+          members: _studio.membersWithoutLesson,
+          onOpenLesson: (appointment) {
+            Navigator.of(sheetContext).pop();
+            _showLesson(appointment);
+          },
+          onOpenMember: (member) {
+            Navigator.of(sheetContext).pop();
+            _openMember(member);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _LoadErrorScreen extends StatelessWidget {
+  const _LoadErrorScreen({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_rounded, color: _muted, size: 44),
+                const SizedBox(height: 16),
+                const Text(
+                  'Veriler yüklenemedi',
+                  style: TextStyle(
+                    color: _ink,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: _muted, fontSize: 14),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Tekrar dene'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _ink,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

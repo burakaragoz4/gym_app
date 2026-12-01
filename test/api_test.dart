@@ -1,0 +1,137 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gym_app/api.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+http.Response _json(Object body, [int status = 200]) => http.Response.bytes(
+  utf8.encode(jsonEncode(body)),
+  status,
+  headers: {'content-type': 'application/json'},
+);
+
+void main() {
+  test('sends the bearer token and parses a member with plan', () async {
+    late http.Request seen;
+    final api = HttpGymApi(
+      baseUrl: 'http://example.test:30080/',
+      token: 'secret-token',
+      client: MockClient((request) async {
+        seen = request;
+        return _json({
+          'id': 'm1',
+          'full_name': 'Ayşe Demir',
+          'phone': '',
+          'goal': null,
+          'status': 'new',
+          'workout_days': [
+            {
+              'id': 'd1',
+              'title': 'Üst vücut',
+              'exercises': [
+                {
+                  'id': 'e1',
+                  'name': 'Göğüs press',
+                  'sets': 3,
+                  'reps': 10,
+                  'rest_seconds': 90,
+                },
+              ],
+            },
+          ],
+          'measurements': [
+            {
+              'id': 'w1',
+              'measured_on': '2026-12-01',
+              'values': {'weight_kg': 72.4, 'waist_cm': 80},
+            },
+          ],
+        });
+      }),
+    );
+
+    final member = await api.member('m1');
+
+    expect(seen.url.toString(), 'http://example.test:30080/v1/members/m1');
+    expect(seen.headers['Authorization'], 'Bearer secret-token');
+    expect(member.fullName, 'Ayşe Demir');
+    expect(member.goal, isNull);
+    expect(member.workoutDays.single.exercises.single.restSeconds, 90);
+    expect(member.measurements.single.values['waist_cm'], 80.0);
+    expect(member.measurements.single.measuredOn, DateTime(2026, 12, 1));
+  });
+
+  test('creates a lesson in UTC and reads times back as local', () async {
+    late Map<String, dynamic> sent;
+    final api = HttpGymApi(
+      baseUrl: 'http://example.test',
+      token: 't',
+      client: MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, dynamic>;
+        return _json({
+          'id': 'l1',
+          'member_id': 'm1',
+          'member_name': 'Ayşe Demir',
+          'starts_at': '2026-12-07T06:00:00Z',
+          'ends_at': '2026-12-07T06:45:00Z',
+          'lesson_type': 'Özel ders',
+          'note': '',
+          'status': 'approved',
+          'workout_day_id': null,
+          'workout_day_title': null,
+        }, 201);
+      }),
+    );
+    final start = DateTime.utc(2026, 12, 7, 6).toLocal();
+
+    final lesson = await api.createLesson(
+      memberId: 'm1',
+      startsAt: start,
+      durationMinutes: 45,
+      lessonType: 'Özel ders',
+    );
+
+    expect(sent['starts_at'], '2026-12-07T06:00:00.000Z');
+    expect(sent['duration_minutes'], 45);
+    expect(lesson.startsAt, start);
+    expect(lesson.startsAt.isUtc, isFalse);
+    expect(lesson.endsAt.difference(lesson.startsAt).inMinutes, 45);
+  });
+
+  test('maps API and network failures to ApiException', () async {
+    final conflict = HttpGymApi(
+      baseUrl: 'http://example.test',
+      token: 't',
+      client: MockClient(
+        (_) async => _json({
+          'error': {'code': 'lesson_time_conflict', 'message': 'conflict'},
+        }, 409),
+      ),
+    );
+    await expectLater(
+      conflict.deleteLesson('l1'),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.code, 'code', 'lesson_time_conflict')
+            .having(
+              (error) => error.message,
+              'message',
+              'Bu saatte başka bir ders var.',
+            ),
+      ),
+    );
+
+    final offline = HttpGymApi(
+      baseUrl: 'http://example.test',
+      token: 't',
+      client: MockClient((_) async => throw http.ClientException('offline')),
+    );
+    await expectLater(
+      offline.members(),
+      throwsA(
+        isA<ApiException>().having((error) => error.code, 'code', 'network'),
+      ),
+    );
+  });
+}

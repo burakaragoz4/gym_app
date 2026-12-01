@@ -1,14 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'api.dart';
+import 'demo_api.dart';
 import 'trainer_app.dart';
 
+/// Set at build time with `--dart-define`. Without `API_BASE_URL` the app runs
+/// on built-in sample data that is never saved.
+const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+const _apiToken = String.fromEnvironment('API_TOKEN');
+
 void main() {
-  runApp(const GymApp());
+  runApp(
+    GymApp(
+      api: _apiBaseUrl.isEmpty
+          ? InMemoryGymApi()
+          : HttpGymApi(baseUrl: _apiBaseUrl, token: _apiToken),
+    ),
+  );
 }
 
 class GymApp extends StatelessWidget {
-  const GymApp({super.key});
+  const GymApp({super.key, required this.api});
+
+  final GymApi api;
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +89,7 @@ class GymApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const TrainerApp(),
+      home: TrainerApp(api: api),
     );
   }
 }

@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:gym_app/demo_api.dart';
 import 'package:gym_app/main.dart';
 
 void main() {
   testWidgets('shows trainer dashboard and primary navigation', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const GymApp());
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
     await tester.pumpAndSettle();
 
     expect(find.text('Bugün kontrol sende.'), findsOneWidget);
@@ -18,7 +19,7 @@ void main() {
   testWidgets('can add a member from the dashboard', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const GymApp());
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.people_outline_rounded));
@@ -35,7 +36,7 @@ void main() {
   testWidgets('shows an itemized workout when opening a scheduled lesson', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const GymApp());
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Program').last);
@@ -46,16 +47,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ders detayları'), findsOneWidget);
-    expect(find.text('Isınma'), findsOneWidget);
-    expect(find.text('Bench press'), findsOneWidget);
-    expect(find.text('3 set × 12 tekrar · 90 sn dinlenme'), findsOneWidget);
+    expect(find.text('Üst vücut'), findsOneWidget);
+    expect(find.text('Göğüs press'), findsOneWidget);
+    expect(find.text('3 set × 10 tekrar · 90 sn dinlenme'), findsOneWidget);
     expect(find.text('Antrenör notu'), findsOneWidget);
   });
 
   testWidgets('member search ignores Turkish letter differences', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const GymApp());
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.people_outline_rounded));
@@ -70,7 +71,7 @@ void main() {
   testWidgets('plans a lesson for a member from their profile', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const GymApp());
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.people_outline_rounded));
@@ -89,7 +90,7 @@ void main() {
   });
 
   testWidgets('deleting a lesson can be undone', (WidgetTester tester) async {
-    await tester.pumpWidget(const GymApp());
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Program').last);
@@ -115,7 +116,7 @@ void main() {
       tester.view.physicalSize = const Size(393, 852);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(const GymApp());
+      await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Ders planla'));
@@ -146,7 +147,7 @@ void main() {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const GymApp());
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.people_outline_rounded));
