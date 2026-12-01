@@ -53,7 +53,7 @@ image="localhost/gym-app-api:latest"
 image_archive="$(mktemp /tmp/gym-app-api.XXXXXX.tar)"
 trap 'rm -f "$image_archive"' EXIT
 
-buildah bud --format docker --tag "$image" backend
+buildah bud --isolation chroot --format docker --tag "$image" backend
 buildah push "$image" "docker-archive:${image_archive}:${image}"
 k3s ctr images import "$image_archive"
 

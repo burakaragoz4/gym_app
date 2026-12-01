@@ -1,6 +1,7 @@
 FROM rust:1.96-slim-bookworm AS builder
 
 WORKDIR /app
+ENV CARGO_BUILD_JOBS=1
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY migrations ./migrations

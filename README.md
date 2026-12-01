@@ -1,37 +1,50 @@
 # Gym uygulaması
 
-Flutter mobil uygulaması, Flutter Web paneli ve Rust backend.
+Flutter iOS/Android uygulaması, Flutter Web paneli ve Rust backend.
 
-## Sunucuya kurulum
+## Mevcut sunucuya dağıtım (K3s)
 
-Sunucuda Docker Engine, Docker Compose plugin'i ve OpenSSL kurulu olmalı. Proje klasörünü sunucuya kopyaladıktan sonra:
+Sunucuda zaten çalışan K3s'i kullanıyoruz; mevcut PostgreSQL/Redis servislerine dokunulmaz. Gym uygulaması için `gym-app` namespace'inde ayrı PostgreSQL ve API çalışır. Sunucuda K3s, `kubectl`, Buildah ve OpenSSL gerekir.
 
-```sh
-bash deploy/up.sh
-```
-
-Komut ilk çalıştırmada `.env` dosyasını oluşturur, PostgreSQL parolasını rastgele üretir, backend imajını derler ve PostgreSQL/API servislerini başlatır. Backend ilk açılışta SQLx migration'larını uygular.
-
-API varsayılan olarak `127.0.0.1:8080` adresine bağlanır. Bu güvenli varsayılan, sunucuda yerel reverse proxy kurulana kadar dışarıya açık değildir. `API_BIND_ADDRESS=0.0.0.0` ayarını HTTPS ve güvenlik duvarı yapılandırması olmadan kullanmayın.
-
-Durumu kontrol etmek için:
+Özel GitHub deposunu sunucuya read-only deploy key ile çek:
 
 ```sh
-docker compose ps
-curl http://127.0.0.1:8080/healthz
-curl http://127.0.0.1:8080/readyz
+GIT_SSH_COMMAND='ssh -i /root/.ssh/gym_app_repo_deploy -o IdentitiesOnly=yes -o UserKnownHostsFile=/root/.ssh/known_hosts_gym_app' \
+  git clone --branch main git@github.com:burakaragoz4/gym_app.git /opt/gym_app
 ```
 
-PostgreSQL verisi `postgres_data` adlı kalıcı Docker volume'ünde tutulur. `docker compose down` servisleri durdurur ama veriyi korur. `docker compose down -v` volume'ü siler; yedek almadan çalıştırmayın.
-
-Veritabanı yedeği almak için:
+Ardından root olarak:
 
 ```sh
-bash deploy/backup-postgres.sh
+cd /opt/gym_app
+bash deploy/k8s/deploy.sh
 ```
 
-Yedekler `backups/` altında oluşturulur ve Git'e eklenmez. Yedek dosyaları hassas kişisel veri içerebilir; erişimini sınırlandırın ve sunucu arızasına karşı güvenli başka bir konumda kopyasını tutun.
+Script root'a özel bir dosyada rastgele PostgreSQL parolası üretir, Kubernetes Secret oluşturur, ayrı veritabanını ve API imajını kurar. Parola Git'e yazılmaz. API, veritabanı ve API servisleri cluster içindedir; hiçbir uygulama portu internete açılmaz.
 
-## Mevcut kapsam
+Kontrol:
 
-Şu an sunucu paketi PostgreSQL, başlangıç hesap şeması ve Rust API'nin liveness/readiness uçlarını içerir. Üyelik, davet, antrenman ve diğer işlevsel API uçları henüz uygulanmamıştır. API'yi internete açmadan önce HTTPS reverse proxy ve uygulama kimlik doğrulaması tamamlanmalıdır.
+```sh
+kubectl get pods,services,persistentvolumeclaims -n gym-app
+kubectl port-forward -n gym-app service/gym-app-api 18080:8080
+```
+
+Port-forward açıkken ayrı terminalde `curl http://127.0.0.1:18080/readyz` çalıştır. Mobil uygulamaya dışarıdan erişim için daha sonra domain ve HTTPS ingress/reverse proxy kurulmalıdır.
+
+### Veri ve yedek
+
+PostgreSQL, K3s'in `local-path` storage class'ında 5 GiB persistent volume kullanır. `gym-app` namespace'ini veya PVC'yi silmek veriyi silebilir. Yedek almak için:
+
+```sh
+bash deploy/k8s/backup-postgres.sh
+```
+
+Yedekler hassas veri içerir; güvenli başka bir konumda da sakla. `kubectl delete namespace gym-app` komutunu yedek almadan çalıştırma.
+
+## Yerel Docker Compose (isteğe bağlı)
+
+K3s kullanmayan yerel geliştirme ortamlarında `bash deploy/up.sh` ile PostgreSQL ve API başlatılabilir. Bu yöntem mevcut sunucunun K3s dağıtımının yerine geçmez.
+
+## Mevcut API kapsamı
+
+Şu an backend'de başlangıç hesap şeması ve liveness/readiness uçları bulunuyor. Üyelik, davet, antrenman ve diğer işlevsel API uçları henüz uygulanmamıştır.
