@@ -1,30 +1,176 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:gym_app/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('shows trainer dashboard and primary navigation', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const GymApp());
+    await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Bugün kontrol sende.'), findsOneWidget);
+    expect(find.text('Program'), findsOneWidget);
+    expect(find.text('Üyeler'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  testWidgets('can add a member from the dashboard', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const GymApp());
+    await tester.pumpAndSettle();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Üye ekle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Deniz Test');
+    await tester.tap(find.text('Üyeyi ekle'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Deniz Test'), findsWidgets);
+  });
+
+  testWidgets('shows an itemized workout when opening a scheduled lesson', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const GymApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Program').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pzt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ayşe Demir').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ders detayları'), findsOneWidget);
+    expect(find.text('Isınma'), findsOneWidget);
+    expect(find.text('Bench press'), findsOneWidget);
+    expect(find.text('3 set × 12 tekrar · 90 sn dinlenme'), findsOneWidget);
+    expect(find.text('Antrenör notu'), findsOneWidget);
+  });
+
+  testWidgets('member search ignores Turkish letter differences', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const GymApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'ayse');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ayşe Demir'), findsOneWidget);
+    expect(find.text('Can Yılmaz'), findsNothing);
+  });
+
+  testWidgets('plans a lesson for a member from their profile', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const GymApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ayşe Demir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ders planla'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kondisyon'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dersi ekle'));
+    await tester.tap(find.text('Dersi ekle'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('dersi eklendi'), findsOneWidget);
+  });
+
+  testWidgets('deleting a lesson can be undone', (WidgetTester tester) async {
+    await tester.pumpWidget(const GymApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Program').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pzt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Can Yılmaz').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dersi sil'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kişisel antrenman · 60 dk'), findsNothing);
+
+    await tester.tap(find.text('Geri al'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kişisel antrenman · 60 dk'), findsOneWidget);
+  });
+
+  testWidgets(
+    'lesson form keeps the note field above the keyboard and closes',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const GymApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ders planla'));
+      await tester.pumpAndSettle();
+      final note = find.widgetWithText(TextFormField, 'Not (isteğe bağlı)');
+      await tester.ensureVisible(note);
+      await tester.tap(note);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 336);
+      await tester.pumpAndSettle();
+
+      expect(tester.getRect(note).bottom, lessThanOrEqualTo(852 - 336));
+      expect(
+        tester.getRect(find.text('Dersi ekle')).bottom,
+        lessThan(852 - 336),
+      );
+
+      await tester.tap(find.byTooltip('Kapat'));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dersi ekle'), findsNothing);
+    },
+  );
+
+  testWidgets('adds a workout day and an exercise to a member plan', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const GymApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elif Şahin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Antrenman'));
+    await tester.pumpAndSettle();
+    expect(find.text('Henüz antrenman planı yok'), findsOneWidget);
+
+    await tester.tap(find.text('Antrenman günü ekle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Üst vücut'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Günü ekle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lat pulldown'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Set artır'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hareketi ekle'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lat pulldown'), findsOneWidget);
+    expect(find.text('4 set × 10 tekrar · 60 sn dinlenme'), findsOneWidget);
   });
 }

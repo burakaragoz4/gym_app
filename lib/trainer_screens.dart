@@ -1,0 +1,1757 @@
+part of 'trainer_app.dart';
+
+const _previewFooter = Center(
+  child: Text(
+    'Örnek içerik · Henüz sunucuya bağlı değil',
+    style: TextStyle(color: _muted, fontSize: 12),
+  ),
+);
+
+TextStyle? _screenTitleStyle(BuildContext context) =>
+    Theme.of(context).textTheme.headlineSmall?.copyWith(
+      color: _ink,
+      fontSize: 27,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.7,
+    );
+
+class _HomeScreen extends StatelessWidget {
+  const _HomeScreen({
+    required this.studio,
+    required this.onOpenSchedule,
+    required this.onOpenMembers,
+    required this.onOpenNewMembers,
+    required this.onAddMember,
+    required this.onAddAppointment,
+    required this.onDeleteAppointment,
+    required this.onOpenMember,
+    required this.onOpenReminders,
+  });
+
+  final _Studio studio;
+  final VoidCallback onOpenSchedule;
+  final VoidCallback onOpenMembers;
+  final VoidCallback onOpenNewMembers;
+  final VoidCallback onAddMember;
+  final VoidCallback onAddAppointment;
+  final ValueChanged<_Appointment> onDeleteAppointment;
+  final ValueChanged<_Member> onOpenMember;
+  final VoidCallback onOpenReminders;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final nowLabel = _timeLabel(TimeOfDay.fromDateTime(now));
+    final appointments = studio.appointmentsOn(now);
+    final remaining = studio.remainingToday();
+    final reminderCount = remaining.length + studio.membersWithoutLesson.length;
+    final members = studio.members;
+    final greeting = switch (now.hour) {
+      < 12 => 'Günaydın',
+      < 18 => 'İyi günler',
+      _ => 'İyi akşamlar',
+    };
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+      children: [
+        _BrandHeader(
+          trailing: Badge(
+            isLabelVisible: reminderCount > 0,
+            label: Text('$reminderCount'),
+            offset: const Offset(-2, 2),
+            child: IconButton(
+              onPressed: onOpenReminders,
+              tooltip: 'Hatırlatmalar',
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: _ink,
+                fixedSize: const Size(46, 46),
+              ),
+              icon: const Icon(Icons.notifications_none_rounded),
+            ),
+          ),
+        ),
+        const SizedBox(height: 28),
+        Text(
+          '$greeting 👋',
+          style: const TextStyle(
+            color: _muted,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text('Bugün kontrol sende.', style: _screenTitleStyle(context)),
+        const SizedBox(height: 5),
+        Text(
+          _longDate(now),
+          style: const TextStyle(color: _muted, fontSize: 13),
+        ),
+        const SizedBox(height: 22),
+        _TodayHero(
+          title: appointments.isEmpty
+              ? 'Bugün ders yok'
+              : '${appointments.length} ders planlandı',
+          subtitle: appointments.isEmpty
+              ? 'Ders planlamak için dokun'
+              : remaining.isEmpty
+              ? 'Bugünkü derslerin tamamlandı'
+              : 'Sıradaki: ${remaining.first.time} · ${remaining.first.memberName}',
+          onTap: appointments.isEmpty ? onAddAppointment : onOpenSchedule,
+        ),
+        const SizedBox(height: 25),
+        const _SectionHeader(title: 'Genel bakış'),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _MetricCard(
+                icon: Icons.schedule_rounded,
+                value: '${appointments.length}',
+                label: 'Bugünkü ders',
+                tint: const Color(0xFFEAF2DE),
+                onTap: onOpenSchedule,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _MetricCard(
+                icon: Icons.people_alt_outlined,
+                value: '${members.length}',
+                label: 'Üye',
+                tint: const Color(0xFFE9EEFA),
+                onTap: onOpenMembers,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _MetricCard(
+                icon: Icons.fiber_new_outlined,
+                value: '${studio.newMemberCount}',
+                label: 'Yeni üye',
+                tint: const Color(0xFFF8EADF),
+                onTap: onOpenNewMembers,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 25),
+        const _SectionHeader(title: 'Hızlı işlemler'),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _QuickAction(
+                icon: Icons.person_add_alt_1_rounded,
+                label: 'Üye ekle',
+                onTap: onAddMember,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _QuickAction(
+                icon: Icons.add_task_rounded,
+                label: 'Ders planla',
+                onTap: onAddAppointment,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _QuickAction(
+                icon: Icons.manage_search_rounded,
+                label: 'Üyeleri bul',
+                onTap: onOpenMembers,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 27),
+        _SectionHeader(
+          title: 'Bugünün programı',
+          actionLabel: 'Tümünü gör',
+          onAction: onOpenSchedule,
+        ),
+        const SizedBox(height: 12),
+        if (appointments.isEmpty)
+          _EmptyScheduleCard(onAddAppointment: onAddAppointment)
+        else ...[
+          for (final appointment in appointments.take(3))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _AppointmentCard(
+                appointment: appointment,
+                dimmed: appointment.time.compareTo(nowLabel) < 0,
+                onDelete: () => onDeleteAppointment(appointment),
+              ),
+            ),
+          if (appointments.length > 3)
+            Center(
+              child: TextButton(
+                onPressed: onOpenSchedule,
+                style: TextButton.styleFrom(foregroundColor: _ink),
+                child: Text('+${appointments.length - 3} ders daha'),
+              ),
+            ),
+        ],
+        const SizedBox(height: 17),
+        _SectionHeader(
+          title: 'Son üyelerin',
+          actionLabel: 'Hepsini gör',
+          onAction: onOpenMembers,
+        ),
+        const SizedBox(height: 10),
+        if (members.isEmpty)
+          _EmptyMembersCard(
+            message: 'Henüz üye eklemedin.',
+            actionLabel: 'Üye ekle',
+            onAction: onAddMember,
+          )
+        else
+          for (final member in members.take(3))
+            _MemberRow(member: member, onTap: () => onOpenMember(member)),
+        const SizedBox(height: 14),
+        _previewFooter,
+      ],
+    );
+  }
+}
+
+class _ScheduleScreen extends StatelessWidget {
+  const _ScheduleScreen({
+    required this.studio,
+    required this.selectedDay,
+    required this.onSelectDay,
+    required this.onAddAppointment,
+    required this.onDeleteAppointment,
+  });
+
+  final _Studio studio;
+  final DateTime selectedDay;
+  final ValueChanged<DateTime> onSelectDay;
+  final VoidCallback onAddAppointment;
+  final ValueChanged<_Appointment> onDeleteAppointment;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = _dateOnly(DateTime.now());
+    final monday = _mondayOf(selectedDay);
+    final week = List.generate(7, (index) => _addDays(monday, index));
+    final sunday = week.last;
+    final weekLabel = monday.month == sunday.month
+        ? '${monday.day}–${sunday.day} ${_monthNames[sunday.month - 1]}'
+        : '${_shortDate(monday)} – ${_shortDate(sunday)}';
+    final appointments = studio.appointmentsOn(selectedDay);
+    final weekCount = studio.lessonCountInWeek(selectedDay);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+      children: [
+        _BrandHeader(
+          trailing: IconButton(
+            onPressed: onAddAppointment,
+            tooltip: 'Ders ekle',
+            style: IconButton.styleFrom(
+              backgroundColor: _lime,
+              foregroundColor: _ink,
+              fixedSize: const Size(46, 46),
+            ),
+            icon: const Icon(Icons.add_rounded),
+          ),
+        ),
+        const SizedBox(height: 28),
+        Text('Haftalık program', style: _screenTitleStyle(context)),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            _WeekArrow(
+              icon: Icons.chevron_left_rounded,
+              tooltip: 'Önceki hafta',
+              onTap: () => onSelectDay(_addDays(selectedDay, -7)),
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  Text(
+                    weekLabel,
+                    style: const TextStyle(
+                      color: _ink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    weekCount == 0
+                        ? 'Bu hafta ders yok'
+                        : 'Bu hafta $weekCount ders',
+                    style: const TextStyle(color: _muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            _WeekArrow(
+              icon: Icons.chevron_right_rounded,
+              tooltip: 'Sonraki hafta',
+              onTap: () => onSelectDay(_addDays(selectedDay, 7)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            for (final day in week)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: _DayChip(
+                    date: day,
+                    selected: day == selectedDay,
+                    isToday: day == today,
+                    hasLessons: studio.appointmentsOn(day).isNotEmpty,
+                    onTap: () => onSelectDay(day),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _longDate(selectedDay),
+                style: const TextStyle(
+                  color: _ink,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            if (selectedDay != today)
+              TextButton(
+                onPressed: () => onSelectDay(today),
+                style: TextButton.styleFrom(
+                  foregroundColor: _ink,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text('Bugüne dön'),
+              )
+            else
+              Text(
+                '${appointments.length} ders',
+                style: const TextStyle(
+                  color: _muted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (appointments.isEmpty)
+          _EmptyScheduleCard(onAddAppointment: onAddAppointment)
+        else ...[
+          for (final appointment in appointments)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _AppointmentCard(
+                appointment: appointment,
+                onDelete: () => onDeleteAppointment(appointment),
+              ),
+            ),
+          const SizedBox(height: 2),
+          OutlinedButton.icon(
+            onPressed: onAddAppointment,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Bu güne ders ekle'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _ink,
+              side: const BorderSide(color: _line),
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          const _InfoStrip(
+            icon: Icons.tips_and_updates_outlined,
+            text: 'Ders akışını görmek veya dersi silmek için karta dokun.',
+          ),
+        ],
+        const SizedBox(height: 18),
+        _previewFooter,
+      ],
+    );
+  }
+}
+
+class _WeekArrow extends StatelessWidget {
+  const _WeekArrow({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onTap,
+      tooltip: tooltip,
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: _ink,
+      ),
+      icon: Icon(icon),
+    );
+  }
+}
+
+class _MembersScreen extends StatefulWidget {
+  const _MembersScreen({
+    required this.members,
+    required this.filter,
+    required this.onFilterChanged,
+    required this.onAddMember,
+    required this.onOpenMember,
+  });
+
+  final List<_Member> members;
+  final String filter;
+  final ValueChanged<String> onFilterChanged;
+  final VoidCallback onAddMember;
+  final ValueChanged<_Member> onOpenMember;
+
+  @override
+  State<_MembersScreen> createState() => _MembersScreenState();
+}
+
+class _MembersScreenState extends State<_MembersScreen> {
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    setState(_searchController.clear);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final members = widget.members;
+    final query = _searchKey(_searchController.text);
+    final filteredMembers = members.where((member) {
+      if (widget.filter != _filterAll && member.status != widget.filter) {
+        return false;
+      }
+      return query.isEmpty ||
+          _searchKey(member.name).contains(query) ||
+          _searchKey(member.plan).contains(query);
+    }).toList();
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+      children: [
+        _BrandHeader(
+          trailing: IconButton(
+            onPressed: widget.onAddMember,
+            tooltip: 'Üye ekle',
+            style: IconButton.styleFrom(
+              backgroundColor: _lime,
+              foregroundColor: _ink,
+              fixedSize: const Size(46, 46),
+            ),
+            icon: const Icon(Icons.person_add_alt_1_rounded),
+          ),
+        ),
+        const SizedBox(height: 28),
+        Text('Üyelerin', style: _screenTitleStyle(context)),
+        const SizedBox(height: 5),
+        Text(
+          '${members.length} üye · Profilleri ve planları yönet',
+          style: const TextStyle(color: _muted, fontSize: 13),
+        ),
+        const SizedBox(height: 19),
+        TextField(
+          controller: _searchController,
+          onChanged: (_) => setState(() {}),
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: 'İsim veya hedefle ara',
+            fillColor: Colors.white,
+            prefixIcon: const Icon(Icons.search_rounded, color: _muted),
+            suffixIcon: _searchController.text.isEmpty
+                ? null
+                : IconButton(
+                    onPressed: _clearSearch,
+                    tooltip: 'Aramayı temizle',
+                    icon: const Icon(Icons.close_rounded, color: _muted),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final filter in _memberFilters)
+              _PillChoice(
+                label: filter == _filterAll
+                    ? '$filter · ${members.length}'
+                    : '$filter · ${members.where((member) => member.status == filter).length}',
+                selected: widget.filter == filter,
+                background: Colors.white,
+                onTap: () => widget.onFilterChanged(filter),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (members.isEmpty)
+          _EmptyMembersCard(
+            message: 'Henüz üye eklemedin.',
+            actionLabel: 'Üye ekle',
+            onAction: widget.onAddMember,
+          )
+        else if (filteredMembers.isEmpty)
+          _EmptyMembersCard(
+            message: 'Aramanla eşleşen üye yok.',
+            actionLabel: 'Filtreleri temizle',
+            onAction: () {
+              _clearSearch();
+              widget.onFilterChanged(_filterAll);
+            },
+          )
+        else
+          for (final member in filteredMembers)
+            _MemberRow(
+              member: member,
+              onTap: () => widget.onOpenMember(member),
+            ),
+        const SizedBox(height: 20),
+        _previewFooter,
+      ],
+    );
+  }
+}
+
+class _ProfileScreen extends StatelessWidget {
+  const _ProfileScreen({required this.studio});
+
+  final _Studio studio;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+      children: [
+        const _BrandHeader(),
+        const SizedBox(height: 28),
+        Text('Profil', style: _screenTitleStyle(context)),
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: const Row(
+            children: [
+              _Avatar(name: 'Antrenör', size: 54, color: _lime),
+              SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Antrenör hesabı',
+                      style: TextStyle(
+                        color: _ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Form Studio · Giriş henüz bağlı değil',
+                      style: TextStyle(color: _muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        const _SectionHeader(title: 'Bu hafta'),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _MetricCard(
+                icon: Icons.event_note_rounded,
+                value: '${studio.lessonCountInWeek(DateTime.now())}',
+                label: 'Planlı ders',
+                tint: const Color(0xFFEAF2DE),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _MetricCard(
+                icon: Icons.people_alt_outlined,
+                value: '${studio.members.length}',
+                label: 'Üye',
+                tint: const Color(0xFFE9EEFA),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _MetricCard(
+                icon: Icons.event_busy_outlined,
+                value: '${studio.membersWithoutLesson.length}',
+                label: 'Derssiz üye',
+                tint: const Color(0xFFF8EADF),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        const _SectionHeader(title: 'Ayarlar'),
+        const SizedBox(height: 12),
+        const _ProfileMenuTile(
+          icon: Icons.notifications_none_rounded,
+          title: 'Bildirim tercihleri',
+        ),
+        const _ProfileMenuTile(icon: Icons.palette_outlined, title: 'Görünüm'),
+        const _ProfileMenuTile(
+          icon: Icons.help_outline_rounded,
+          title: 'Yardım ve destek',
+        ),
+        const SizedBox(height: 18),
+        const Center(
+          child: Text(
+            'Form Studio · Önizleme sürümü',
+            style: TextStyle(color: _muted, fontSize: 12),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MemberDetailScreen extends StatelessWidget {
+  const _MemberDetailScreen({
+    required this.studio,
+    required this.member,
+    required this.onPlanLesson,
+    required this.onDelete,
+  });
+
+  final _Studio studio;
+  final _Member member;
+  final VoidCallback onPlanLesson;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 4,
+      child: Scaffold(
+        backgroundColor: _canvas,
+        appBar: AppBar(
+          title: const Text('Üye profili'),
+          actions: [
+            PopupMenuButton<void>(
+              tooltip: 'Diğer işlemler',
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  onTap: () => _confirmDelete(context),
+                  child: const Text('Üyeyi sil'),
+                ),
+              ],
+            ),
+          ],
+        ),
+        body: ListenableBuilder(
+          listenable: studio,
+          builder: (context, _) => Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Row(
+                    children: [
+                      _Avatar(name: member.name, size: 52, color: _lime),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              member.name,
+                              style: const TextStyle(
+                                color: _ink,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              member.phone.isEmpty
+                                  ? member.plan
+                                  : '${member.plan} · ${member.phone}',
+                              style: const TextStyle(
+                                color: _muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _StatusBadge(label: member.status),
+                    ],
+                  ),
+                ),
+              ),
+              const TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.center,
+                labelColor: _ink,
+                unselectedLabelColor: _muted,
+                indicatorColor: _ink,
+                indicatorSize: TabBarIndicatorSize.label,
+                tabs: [
+                  Tab(text: 'Özet'),
+                  Tab(text: 'Antrenman'),
+                  Tab(text: 'Beslenme'),
+                  Tab(text: 'Ölçümler'),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    _MemberOverview(
+                      member: member,
+                      upcoming: studio.upcomingFor(member),
+                      onPlanLesson: onPlanLesson,
+                    ),
+                    _WorkoutTab(studio: studio, member: member),
+                    const _NutritionTab(),
+                    _MeasurementsTab(
+                      measurements: member.measurements,
+                      onAddMeasurement: () => _addMeasurement(context),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addMeasurement(BuildContext context) async {
+    final kg = await showDialog<double>(
+      context: context,
+      builder: (context) => const _AddMeasurementDialog(),
+    );
+    if (kg == null) return;
+    studio.addMeasurement(member, _Measurement(kg, DateTime.now()));
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${member.name} silinsin mi?'),
+        content: const Text(
+          'Üye listeden kaldırılır. Planlanmış dersleri programda kalır.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: _danger),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) onDelete();
+  }
+}
+
+class _MemberOverview extends StatelessWidget {
+  const _MemberOverview({
+    required this.member,
+    required this.upcoming,
+    required this.onPlanLesson,
+  });
+
+  final _Member member;
+  final List<_Lesson> upcoming;
+  final VoidCallback onPlanLesson;
+
+  @override
+  Widget build(BuildContext context) {
+    final next = upcoming.firstOrNull;
+    final latest = member.measurements.firstOrNull;
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const _SectionHeader(title: 'Sıradaki ders'),
+        const SizedBox(height: 10),
+        _DetailInfoCard(
+          icon: next == null
+              ? Icons.event_busy_outlined
+              : Icons.event_available_rounded,
+          title: next == null
+              ? 'Planlanmış ders yok'
+              : '${_relativeDay(next.day)} · ${next.appointment.time}',
+          detail: next == null
+              ? 'Bu üye için bir ders planla.'
+              : upcoming.length == 1
+              ? next.appointment.title
+              : '${next.appointment.title} · +${upcoming.length - 1} ders daha',
+        ),
+        FilledButton.icon(
+          onPressed: onPlanLesson,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Ders planla'),
+          style: FilledButton.styleFrom(
+            backgroundColor: _ink,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
+        const _SectionHeader(title: 'Program özeti'),
+        const SizedBox(height: 10),
+        _DetailInfoCard(
+          icon: Icons.fitness_center_rounded,
+          title: 'Hedef',
+          detail: member.plan,
+        ),
+        _DetailInfoCard(
+          icon: Icons.monitor_weight_outlined,
+          title: 'Son ölçüm',
+          detail: latest == null
+              ? 'Henüz ölçüm yok'
+              : '${_formatKg(latest.kg)} kg · ${_shortDate(latest.date)}',
+        ),
+        if (member.phone.isNotEmpty)
+          _DetailInfoCard(
+            icon: Icons.phone_outlined,
+            title: 'Telefon',
+            detail: member.phone,
+          ),
+      ],
+    );
+  }
+}
+
+class _MeasurementsTab extends StatelessWidget {
+  const _MeasurementsTab({
+    required this.measurements,
+    required this.onAddMeasurement,
+  });
+
+  final List<_Measurement> measurements;
+  final VoidCallback onAddMeasurement;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        FilledButton.icon(
+          onPressed: onAddMeasurement,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Ölçüm ekle'),
+          style: FilledButton.styleFrom(
+            backgroundColor: _ink,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const _SectionHeader(title: 'Ölçüm geçmişi'),
+        const SizedBox(height: 10),
+        if (measurements.isEmpty)
+          const _DetailInfoCard(
+            icon: Icons.monitor_weight_outlined,
+            title: 'Henüz ölçüm yok',
+            detail: 'İlk kilo ölçümünü ekleyerek takibe başla.',
+          )
+        else
+          for (final (index, measurement) in measurements.indexed)
+            _DetailInfoCard(
+              icon: Icons.monitor_weight_outlined,
+              title: '${_formatKg(measurement.kg)} kg',
+              detail: index + 1 < measurements.length
+                  ? '${_shortDate(measurement.date)} · ${_changeLabel(measurement.kg - measurements[index + 1].kg)}'
+                  : _shortDate(measurement.date),
+            ),
+      ],
+    );
+  }
+
+  static String _changeLabel(double difference) {
+    if (difference.abs() < 0.05) return 'değişim yok';
+    final sign = difference > 0 ? '+' : '−';
+    return '$sign${_formatKg(difference.abs())} kg';
+  }
+}
+
+class _TodayHero extends StatelessWidget {
+  const _TodayHero({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _forest,
+      borderRadius: BorderRadius.circular(26),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 164,
+          child: Stack(
+            children: [
+              Positioned(
+                right: -24,
+                top: -34,
+                child: Container(
+                  width: 170,
+                  height: 170,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      width: 28,
+                    ),
+                  ),
+                ),
+              ),
+              const Positioned(
+                right: 24,
+                top: 20,
+                child: Icon(Icons.bolt_rounded, color: _lime, size: 40),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: const Text(
+                        'BUGÜNÜN ÖZETİ',
+                        style: TextStyle(
+                          color: _lime,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.1,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFC7D0C8),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        const Icon(
+                          Icons.arrow_forward_rounded,
+                          color: _lime,
+                          size: 16,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.tint,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+  final Color tint;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(19),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 31,
+                height: 31,
+                decoration: BoxDecoration(
+                  color: tint,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 17, color: _ink),
+              ),
+              const SizedBox(height: 11),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: _ink,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppointmentCard extends StatelessWidget {
+  const _AppointmentCard({
+    required this.appointment,
+    this.onDelete,
+    this.dimmed = false,
+  });
+
+  final _Appointment appointment;
+  final VoidCallback? onDelete;
+
+  /// Shown faded when the lesson has already started or finished.
+  final bool dimmed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: dimmed ? 0.55 : 1,
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(19),
+        child: InkWell(
+          onTap: () =>
+              _showAppointmentDetails(context, appointment, onDelete: onDelete),
+          borderRadius: BorderRadius.circular(19),
+          child: Padding(
+            padding: const EdgeInsets.all(15),
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: appointment.color,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                const SizedBox(width: 13),
+                SizedBox(
+                  width: 50,
+                  child: Text(
+                    appointment.time,
+                    style: const TextStyle(
+                      color: _ink,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                _Avatar(
+                  name: appointment.memberName,
+                  size: 38,
+                  color: appointment.color.withValues(alpha: 0.2),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        appointment.memberName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        appointment.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: _muted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: _muted,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DayChip extends StatelessWidget {
+  const _DayChip({
+    required this.date,
+    required this.selected,
+    required this.isToday,
+    required this.hasLessons,
+    required this.onTap,
+  });
+
+  final DateTime date;
+  final bool selected;
+  final bool isToday;
+  final bool hasLessons;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? _ink : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: isToday && !selected
+            ? const BorderSide(color: _ink, width: 1.4)
+            : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            children: [
+              Text(
+                _weekdayShort[date.weekday - 1],
+                style: TextStyle(
+                  color: selected ? Colors.white70 : _muted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                '${date.day}',
+                style: TextStyle(
+                  color: selected ? _lime : _ink,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Container(
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: !hasLessons
+                      ? Colors.transparent
+                      : selected
+                      ? _lime
+                      : const Color(0xFF86A956),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyScheduleCard extends StatelessWidget {
+  const _EmptyScheduleCard({required this.onAddAppointment});
+
+  final VoidCallback onAddAppointment;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(19),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: const BoxDecoration(
+              color: _canvas,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.event_available_rounded, color: _ink),
+          ),
+          const SizedBox(height: 11),
+          const Text(
+            'Bu gün için ders yok',
+            style: TextStyle(
+              color: _ink,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Yeni bir ders ekleyerek programını oluştur.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: _muted, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: onAddAppointment,
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: const Text('Ders ekle'),
+            style: FilledButton.styleFrom(
+              backgroundColor: _lime,
+              foregroundColor: _ink,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MealCard extends StatelessWidget {
+  const _MealCard({
+    required this.time,
+    required this.title,
+    required this.detail,
+  });
+
+  final String time;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+      ),
+      child: Row(
+        children: [
+          Text(
+            time,
+            style: const TextStyle(
+              color: _muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: _ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  detail,
+                  style: const TextStyle(color: _muted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A settings row that is not available yet; it is shown disabled instead of
+/// opening a dead-end dialog.
+class _ProfileMenuTile extends StatelessWidget {
+  const _ProfileMenuTile({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 9),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+      ),
+      child: ListTile(
+        enabled: false,
+        leading: Icon(icon, color: _muted),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: _muted,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        trailing: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          decoration: BoxDecoration(
+            color: _canvas,
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: const Text(
+            'Yakında',
+            style: TextStyle(
+              color: _muted,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyMembersCard extends StatelessWidget {
+  const _EmptyMembersCard({
+    required this.message,
+    required this.actionLabel,
+    required this.onAction,
+  });
+
+  final String message;
+  final String actionLabel;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(19),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.person_search_rounded, color: _muted, size: 30),
+          const SizedBox(height: 10),
+          Text(
+            message,
+            style: const TextStyle(
+              color: _ink,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(foregroundColor: _ink),
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PillChoice extends StatelessWidget {
+  const _PillChoice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.background = _canvas,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      showCheckmark: false,
+      selectedColor: _ink,
+      backgroundColor: background,
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
+      labelStyle: TextStyle(
+        color: selected ? Colors.white : _ink,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+}
+
+/// The member's own training plan: days, each with editable exercises.
+class _WorkoutTab extends StatelessWidget {
+  const _WorkoutTab({required this.studio, required this.member});
+
+  final _Studio studio;
+  final _Member member;
+
+  Future<void> _addDay(BuildContext context) async {
+    final title = await _showFormSheet<String>(
+      context,
+      _WorkoutDaySheet(
+        existingTitles: member.workout.map((day) => day.title).toList(),
+      ),
+    );
+    if (title == null) return;
+    final day = _WorkoutDay(title: title);
+    studio.addWorkoutDay(member, day);
+    // A day is only useful with exercises, so continue straight to the first.
+    if (context.mounted) await _editExercise(context, day);
+  }
+
+  Future<void> _editExercise(
+    BuildContext context,
+    _WorkoutDay day, [
+    _Exercise? existing,
+  ]) async {
+    final exercise = await _showFormSheet<_Exercise>(
+      context,
+      _ExerciseSheet(dayTitle: day.title, initial: existing),
+    );
+    if (exercise == null) return;
+    if (existing == null) {
+      studio.addExercise(day, exercise);
+    } else {
+      studio.replaceExercise(day, existing, exercise);
+    }
+  }
+
+  void _removeExercise(BuildContext context, _WorkoutDay day, _Exercise item) {
+    final index = studio.removeExercise(day, item);
+    _showSnack(
+      context,
+      '${item.name} silindi.',
+      onUndo: () => studio.addExercise(day, item, index: index),
+    );
+  }
+
+  void _removeDay(BuildContext context, _WorkoutDay day) {
+    final index = studio.removeWorkoutDay(member, day);
+    _showSnack(
+      context,
+      '${day.title} günü silindi.',
+      onUndo: () => studio.addWorkoutDay(member, day, index: index),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        if (member.workout.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(19),
+            ),
+            child: const Column(
+              children: [
+                Icon(Icons.fitness_center_rounded, color: _muted, size: 30),
+                SizedBox(height: 10),
+                Text(
+                  'Henüz antrenman planı yok',
+                  style: TextStyle(
+                    color: _ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Bir gün ekle, sonra o günün hareketlerini, set ve '
+                  'tekrarlarını gir.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: _muted, fontSize: 13, height: 1.35),
+                ),
+              ],
+            ),
+          )
+        else
+          for (final day in member.workout)
+            _WorkoutDayCard(
+              day: day,
+              onAddExercise: () => _editExercise(context, day),
+              onEditExercise: (item) => _editExercise(context, day, item),
+              onRemoveExercise: (item) => _removeExercise(context, day, item),
+              onRemoveDay: () => _removeDay(context, day),
+            ),
+        FilledButton.icon(
+          onPressed: () => _addDay(context),
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Antrenman günü ekle'),
+          style: FilledButton.styleFrom(
+            backgroundColor: _ink,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _WorkoutDayCard extends StatelessWidget {
+  const _WorkoutDayCard({
+    required this.day,
+    required this.onAddExercise,
+    required this.onEditExercise,
+    required this.onRemoveExercise,
+    required this.onRemoveDay,
+  });
+
+  final _WorkoutDay day;
+  final VoidCallback onAddExercise;
+  final ValueChanged<_Exercise> onEditExercise;
+  final ValueChanged<_Exercise> onRemoveExercise;
+  final VoidCallback onRemoveDay;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(19),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 10, 6, 6),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: _lime,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: const Icon(
+                      Icons.fitness_center_rounded,
+                      color: _ink,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          day.title,
+                          style: const TextStyle(
+                            color: _ink,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          day.exercises.isEmpty
+                              ? 'Hareket eklenmedi'
+                              : '${day.exercises.length} hareket',
+                          style: const TextStyle(color: _muted, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: onRemoveDay,
+                    tooltip: 'Günü sil',
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    color: _muted,
+                  ),
+                ],
+              ),
+            ),
+            for (final exercise in day.exercises) ...[
+              const Divider(height: 1, color: _line, indent: 15),
+              InkWell(
+                onTap: () => onEditExercise(exercise),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(15, 8, 6, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              exercise.name,
+                              style: const TextStyle(
+                                color: _ink,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              exercise.detail,
+                              style: const TextStyle(
+                                color: _muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => onRemoveExercise(exercise),
+                        tooltip: 'Hareketi sil',
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        color: _muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const Divider(height: 1, color: _line),
+            TextButton.icon(
+              onPressed: onAddExercise,
+              icon: const Icon(Icons.add_rounded, size: 19),
+              label: const Text('Hareket ekle'),
+              style: TextButton.styleFrom(
+                foregroundColor: _ink,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: const RoundedRectangleBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
