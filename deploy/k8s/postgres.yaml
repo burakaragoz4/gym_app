@@ -46,6 +46,9 @@ spec:
         - name: postgres
           image: postgres:17-alpine
           imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 70
+            runAsGroup: 70
           envFrom:
             - secretRef:
                 name: gym-app-database
