@@ -1,6 +1,17 @@
-use std::{env, net::SocketAddr};
+mod auth;
+mod error;
+mod lessons;
+mod members;
+mod workouts;
 
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use std::{env, net::SocketAddr, sync::Arc};
+
+use axum::{
+    Json, Router,
+    extract::State,
+    http::StatusCode,
+    routing::{delete, get, post, put},
+};
 use serde::Serialize;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tokio::net::TcpListener;
@@ -9,7 +20,12 @@ use tracing_subscriber::EnvFilter;
 #[derive(Clone)]
 struct AppState {
     db: PgPool,
+    /// Interim trainer credential; `None` keeps the whole `/v1` API closed.
+    trainer_token: Option<Arc<str>>,
 }
+
+/// Shortest `TRAINER_API_TOKEN` the server accepts.
+const MIN_TRAINER_TOKEN_LENGTH: usize = 32;
 
 #[derive(Serialize)]
 struct HealthResponse {
@@ -20,6 +36,34 @@ fn app(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/readyz", get(readiness))
+        .route("/v1/members", get(members::list).post(members::create))
+        .route(
+            "/v1/members/{member_id}",
+            get(members::detail).put(members::update),
+        )
+        .route(
+            "/v1/members/{member_id}/workout-days",
+            post(workouts::add_day),
+        )
+        .route(
+            "/v1/members/{member_id}/measurements",
+            post(members::add_measurement),
+        )
+        .route("/v1/workout-days/{day_id}", delete(workouts::delete_day))
+        .route(
+            "/v1/workout-days/{day_id}/exercises",
+            post(workouts::add_exercise),
+        )
+        .route(
+            "/v1/exercises/{exercise_id}",
+            put(workouts::update_exercise).delete(workouts::delete_exercise),
+        )
+        .route(
+            "/v1/measurements/{measurement_id}",
+            delete(members::delete_measurement),
+        )
+        .route("/v1/lessons", get(lessons::list).post(lessons::create))
+        .route("/v1/lessons/{lesson_id}", delete(lessons::delete))
         .with_state(state)
 }
 
@@ -54,6 +98,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
+    let trainer_token = match env::var("TRAINER_API_TOKEN") {
+        Ok(token) if token.len() >= MIN_TRAINER_TOKEN_LENGTH => Some(Arc::from(token)),
+        Ok(_) => {
+            return Err(format!(
+                "TRAINER_API_TOKEN must be at least {MIN_TRAINER_TOKEN_LENGTH} characters"
+            )
+            .into());
+        }
+        Err(_) => {
+            tracing::warn!("TRAINER_API_TOKEN is not set; the /v1 API will reject every request");
+            None
+        }
+    };
+
     let database_url = env::var("DATABASE_URL")?;
     let db = PgPoolOptions::new()
         .max_connections(10)
@@ -68,7 +126,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(address).await?;
 
     tracing::info!(%address, "gym backend listening");
-    axum::serve(listener, app(AppState { db }))
+    axum::serve(listener, app(AppState { db, trainer_token }))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 
@@ -76,38 +134,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn shutdown_signal() {
-    if let Err(error) = tokio::signal::ctrl_c().await {
-        tracing::error!(%error, "failed to listen for shutdown signal");
+    let interrupt = async {
+        if let Err(error) = tokio::signal::ctrl_c().await {
+            tracing::error!(%error, "failed to listen for interrupt signal");
+            std::future::pending::<()>().await;
+        }
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(error) => {
+                tracing::error!(%error, "failed to listen for terminate signal");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        () = interrupt => {}
+        () = terminate => {}
     }
+
+    tracing::info!("shutdown signal received");
 }
 
 #[cfg(test)]
-mod tests {
-    use axum::{body::to_bytes, http::Request};
-    use sqlx::postgres::PgPoolOptions;
-    use tower::ServiceExt;
-
-    use super::{AppState, app};
-
-    #[tokio::test]
-    async fn health_endpoint_returns_ok_without_database_access() {
-        let db = PgPoolOptions::new()
-            .connect_lazy("postgres://user:password@localhost/gym")
-            .expect("test database URL should be valid");
-        let response = app(AppState { db })
-            .oneshot(
-                Request::builder()
-                    .uri("/healthz")
-                    .body(axum::body::Body::empty())
-                    .expect("request should be valid"),
-            )
-            .await
-            .expect("router should handle the request");
-
-        assert_eq!(response.status(), axum::http::StatusCode::OK);
-        let body = to_bytes(response.into_body(), usize::MAX)
-            .await
-            .expect("response body should be readable");
-        assert_eq!(&body[..], br#"{"status":"ok"}"#);
-    }
-}
+mod tests;

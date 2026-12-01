@@ -37,7 +37,23 @@ EOF
     echo "Generated a private database credential file."
 fi
 
+# Interim trainer credential for the /v1 API (replaced by Firebase later).
+api_secret_file="${secret_dir}/api.env"
+if [ ! -f "$api_secret_file" ]; then
+    (
+        umask 077
+        printf 'TRAINER_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > "$api_secret_file"
+    )
+    chmod 600 "$api_secret_file"
+    echo "Generated a private trainer API token file: $api_secret_file"
+fi
+
 kubectl apply -f deploy/k8s/namespace.yaml
+kubectl create secret generic gym-app-api \
+    --namespace gym-app \
+    --from-env-file "$api_secret_file" \
+    --dry-run=client \
+    -o yaml | kubectl apply -f -
 kubectl create secret generic gym-app-database \
     --namespace gym-app \
     --from-env-file "$secret_file" \
@@ -58,6 +74,8 @@ buildah push "$image" "docker-archive:${image_archive}:${image}"
 k3s ctr images import "$image_archive"
 
 kubectl apply -f deploy/k8s/api.yaml
+# The image tag never changes, so applying the manifest alone keeps the old pod.
+kubectl rollout restart deployment/gym-app-api --namespace gym-app
 kubectl rollout status deployment/gym-app-api \
     --namespace gym-app \
     --timeout=180s

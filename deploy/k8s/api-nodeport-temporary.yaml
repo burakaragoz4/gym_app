@@ -1,0 +1,25 @@
+# TEMPORARY — delete this file and the Service once a domain with HTTPS exists.
+#
+# Exposes the API on every node address at port 30080 over plain HTTP, so the
+# trainer token travels unencrypted. It is not applied by deploy.sh; apply and
+# remove it by hand:
+#
+#   kubectl apply -f deploy/k8s/api-nodeport-temporary.yaml
+#   kubectl delete -f deploy/k8s/api-nodeport-temporary.yaml
+#
+# After removing it, rotate the token: delete /root/.config/gym_app/api.env and
+# run deploy.sh again.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gym-app-api-temporary-nodeport
+  namespace: gym-app
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: gym-app-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30080

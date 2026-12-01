@@ -2,14 +2,49 @@
 
 Rust/Axum API for the gym application. For a self-hosted PostgreSQL + API deployment, see the repository root README and `deploy/`.
 
-The API currently provides:
+## Endpoints
+
+Open (no credentials):
 
 - `GET /healthz` — process liveness
 - `GET /readyz` — database connectivity readiness
-- SQLx migrations applied on startup
 
-Run tests with:
+Trainer API — every request needs `Authorization: Bearer <TRAINER_API_TOKEN>`:
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /v1/members` | List members |
+| `POST /v1/members` | Create a member (`full_name`, optional `phone`, `goal`) |
+| `GET /v1/members/{id}` | Member with training plan and measurements |
+| `PUT /v1/members/{id}` | Replace name, phone, goal and `status` (`new`, `active`, `passive`) |
+| `POST /v1/members/{id}/workout-days` | Add a training day (`title`) |
+| `DELETE /v1/workout-days/{id}` | Remove a training day and its exercises |
+| `POST /v1/workout-days/{id}/exercises` | Add an exercise (`name`, `sets`, `reps`, `rest_seconds`) |
+| `PUT` / `DELETE /v1/exercises/{id}` | Edit or remove an exercise |
+| `POST /v1/members/{id}/measurements` | Add a measurement (`measured_on`, `values`) |
+| `DELETE /v1/measurements/{id}` | Remove a measurement |
+| `GET /v1/lessons?from=&to=` | Lessons starting in the given UTC range (max 62 days) |
+| `POST /v1/lessons` | Create a lesson (`member_id`, `starts_at`, `duration_minutes`, `lesson_type`, optional `note`, `workout_day_id`) |
+| `DELETE /v1/lessons/{id}` | Remove a lesson |
+
+Errors are returned as `{"error": {"code": "...", "message": "..."}}`. Overlapping approved lessons are rejected by a database constraint with `409 lesson_time_conflict`.
+
+## Configuration
+
+| Variable | Meaning |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string (required) |
+| `TRAINER_API_TOKEN` | Interim trainer credential, at least 32 characters. If unset, every `/v1` request is rejected with `503`. |
+| `PORT` | Listen port, default `8080` |
+
+The shared trainer token is a stand-in until Firebase Authentication is added; only `src/auth.rs` changes then. Member-facing endpoints do not exist yet.
+
+SQLx migrations in `migrations/` are applied on startup.
+
+## Tests
+
+The API tests create a temporary database per test, so they need a PostgreSQL server whose user may create databases:
 
 ```sh
-cargo test --manifest-path backend/Cargo.toml
+DATABASE_URL=postgres://USER@127.0.0.1:5432/postgres cargo test --manifest-path backend/Cargo.toml
 ```

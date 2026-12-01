@@ -20,7 +20,7 @@ cd /opt/gym_app
 bash deploy/k8s/deploy.sh
 ```
 
-Script root'a özel bir dosyada rastgele PostgreSQL parolası üretir, Kubernetes Secret oluşturur, ayrı veritabanını ve API imajını kurar. Parola Git'e yazılmaz. API, veritabanı ve API servisleri cluster içindedir; hiçbir uygulama portu internete açılmaz.
+Script root'a özel dosyalarda rastgele PostgreSQL parolası ve antrenör API anahtarı üretir, Kubernetes Secret oluşturur, ayrı veritabanını ve API imajını kurar. Parola Git'e yazılmaz. API, veritabanı ve API servisleri cluster içindedir; hiçbir uygulama portu internete açılmaz.
 
 Kontrol:
 
@@ -47,4 +47,6 @@ K3s kullanmayan yerel geliştirme ortamlarında `bash deploy/up.sh` ile PostgreS
 
 ## Mevcut API kapsamı
 
-Şu an backend'de başlangıç hesap şeması ve liveness/readiness uçları bulunuyor. Üyelik, davet, antrenman ve diğer işlevsel API uçları henüz uygulanmamıştır.
+Backend'de antrenörün kullandığı `/v1` API'si bulunuyor: üyeler, özel dersler (çakışma veritabanında engellenir), üyeye özel antrenman planı ve ölçümler. Uçların listesi `backend/README.md` dosyasındadır.
+
+Firebase girişi eklenene kadar bu API geçici olarak tek bir antrenör anahtarıyla korunur. `deploy/k8s/deploy.sh` anahtarı sunucuda `/root/.config/gym_app/api.env` dosyasına rastgele üretir; Git'e yazılmaz. Üye girişi, davet linki, diyet ve bildirim uçları henüz uygulanmamıştır. Mobil uygulama da henüz bu API'ye bağlı değildir; örnek verilerle çalışır.

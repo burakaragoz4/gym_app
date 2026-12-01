@@ -1,0 +1,405 @@
+use std::sync::Arc;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Method, Request, StatusCode, header},
+};
+use serde_json::{Value, json};
+use sqlx::{PgPool, postgres::PgPoolOptions};
+use tower::ServiceExt;
+
+use super::{AppState, app};
+
+const TOKEN: &str = "test-trainer-token-0123456789abcdef";
+
+fn test_app(db: PgPool) -> Router {
+    app(AppState {
+        db,
+        trainer_token: Some(Arc::from(TOKEN)),
+    })
+}
+
+/// Sends one request as the trainer and returns the status and JSON body
+/// (`Value::Null` when the body is empty).
+async fn call(app: &Router, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    send(app, method, uri, body, Some(TOKEN)).await
+}
+
+async fn send(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    body: Option<Value>,
+    token: Option<&str>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder().method(method).uri(uri);
+    if let Some(token) = token {
+        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let request = match body {
+        Some(body) => request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string())),
+        None => request.body(Body::empty()),
+    }
+    .expect("request should be valid");
+
+    let response = app
+        .clone()
+        .oneshot(request)
+        .await
+        .expect("router should handle the request");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("response body should be readable");
+    let json = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    };
+    (status, json)
+}
+
+async fn create_member(app: &Router, name: &str) -> String {
+    let (status, member) = call(
+        app,
+        Method::POST,
+        "/v1/members",
+        Some(json!({ "full_name": name })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    member["id"].as_str().expect("member id").to_owned()
+}
+
+fn lesson(member_id: &str, starts_at: &str, minutes: i64) -> Value {
+    json!({
+        "member_id": member_id,
+        "starts_at": starts_at,
+        "duration_minutes": minutes,
+        "lesson_type": "Özel ders",
+    })
+}
+
+#[tokio::test]
+async fn health_endpoint_returns_ok_without_database_access() {
+    let db = PgPoolOptions::new()
+        .connect_lazy("postgres://user:password@localhost/gym")
+        .expect("test database URL should be valid");
+    let (status, body) = send(&test_app(db), Method::GET, "/healthz", None, None).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, json!({ "status": "ok" }));
+}
+
+#[tokio::test]
+async fn api_rejects_missing_wrong_and_unconfigured_credentials() {
+    let db = PgPoolOptions::new()
+        .connect_lazy("postgres://user:password@localhost/gym")
+        .expect("test database URL should be valid");
+    let app = test_app(db.clone());
+
+    let (status, _) = send(&app, Method::GET, "/v1/members", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let wrong = "wrong-trainer-token-0123456789abcdef";
+    let (status, _) = send(&app, Method::GET, "/v1/members", None, Some(wrong)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let closed = super::app(AppState {
+        db,
+        trainer_token: None,
+    });
+    let (status, body) = send(&closed, Method::GET, "/v1/members", None, Some(TOKEN)).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["error"]["code"], "auth_not_configured");
+}
+
+#[sqlx::test]
+async fn members_can_be_created_listed_and_updated(db: PgPool) {
+    let app = test_app(db);
+
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        "/v1/members",
+        Some(json!({ "full_name": "  Ayşe Demir ", "phone": "0555", "goal": "Güç kazanımı" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["full_name"], "Ayşe Demir");
+    assert_eq!(created["status"], "new");
+    let id = created["id"].as_str().expect("member id");
+
+    let (status, updated) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/members/{id}"),
+        Some(json!({ "full_name": "Ayşe Demir", "status": "passive" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["status"], "passive");
+    assert_eq!(updated["goal"], Value::Null);
+
+    let (status, list) = call(&app, Method::GET, "/v1/members", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list.as_array().map(Vec::len), Some(1));
+
+    let (status, error) = call(
+        &app,
+        Method::POST,
+        "/v1/members",
+        Some(json!({ "full_name": "   " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "validation");
+}
+
+#[sqlx::test]
+async fn overlapping_lessons_are_rejected_but_adjacent_ones_are_allowed(db: PgPool) {
+    let app = test_app(db);
+    let ayse = create_member(&app, "Ayşe Demir").await;
+    let can = create_member(&app, "Can Yılmaz").await;
+
+    let (status, first) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&ayse, "2026-12-07T09:00:00Z", 60)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(first["member_name"], "Ayşe Demir");
+    assert_eq!(first["status"], "approved");
+
+    // Another member, overlapping the same hour.
+    let (status, error) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&can, "2026-12-07T09:30:00Z", 45)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "lesson_time_conflict");
+
+    // Starting exactly when the first one ends is fine.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&can, "2026-12-07T10:00:00Z", 45)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, listed) = call(
+        &app,
+        Method::GET,
+        "/v1/lessons?from=2026-12-07T00:00:00Z&to=2026-12-08T00:00:00Z",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let names: Vec<_> = listed
+        .as_array()
+        .expect("lesson list")
+        .iter()
+        .map(|item| item["member_name"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(names, ["Ayşe Demir", "Can Yılmaz"]);
+
+    // Deleting the first lesson frees its slot.
+    let first_id = first["id"].as_str().expect("lesson id");
+    let (status, _) = call(
+        &app,
+        Method::DELETE,
+        &format!("/v1/lessons/{first_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&can, "2026-12-07T09:00:00Z", 60)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+#[sqlx::test]
+async fn member_detail_returns_training_plan_and_measurements(db: PgPool) {
+    let app = test_app(db);
+    let member = create_member(&app, "Elif Şahin").await;
+
+    let (status, day) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member}/workout-days"),
+        Some(json!({ "title": "Üst vücut" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let day_id = day["id"].as_str().expect("day id");
+
+    for (name, sets) in [("Göğüs press", 3), ("Lat pulldown", 4)] {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            &format!("/v1/workout-days/{day_id}/exercises"),
+            Some(json!({ "name": name, "sets": sets, "reps": 10, "rest_seconds": 60 })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let (status, error) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/workout-days/{day_id}/exercises"),
+        Some(json!({ "name": "Squat", "sets": 0, "reps": 10 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "validation");
+
+    for (date, weight) in [("2026-11-01", 73.0), ("2026-12-01", 72.4)] {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            &format!("/v1/members/{member}/measurements"),
+            Some(json!({ "measured_on": date, "values": { "weight_kg": weight, "waist_cm": 80 } })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let (status, error) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member}/measurements"),
+        Some(json!({ "measured_on": "2026-12-01", "values": { "mood": 5 } })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "validation");
+
+    let (status, detail) = call(&app, Method::GET, &format!("/v1/members/{member}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["full_name"], "Elif Şahin");
+    let exercises = detail["workout_days"][0]["exercises"]
+        .as_array()
+        .expect("exercises");
+    assert_eq!(exercises.len(), 2);
+    assert_eq!(exercises[0]["name"], "Göğüs press");
+    assert_eq!(exercises[1]["sets"], 4);
+    // Newest measurement first.
+    assert_eq!(detail["measurements"][0]["values"]["weight_kg"], 72.4);
+    assert_eq!(detail["measurements"][1]["values"]["waist_cm"], 80.0);
+
+    let exercise_id = exercises[0]["id"].as_str().expect("exercise id");
+    let (status, updated) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/exercises/{exercise_id}"),
+        Some(json!({ "name": "Bench press", "sets": 5, "reps": 5, "rest_seconds": 120 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["name"], "Bench press");
+
+    let (status, _) = call(
+        &app,
+        Method::DELETE,
+        &format!("/v1/workout-days/{day_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, detail) = call(&app, Method::GET, &format!("/v1/members/{member}"), None).await;
+    assert_eq!(detail["workout_days"], json!([]));
+}
+
+#[sqlx::test]
+async fn lesson_cannot_use_another_members_training_day(db: PgPool) {
+    let app = test_app(db);
+    let ayse = create_member(&app, "Ayşe Demir").await;
+    let can = create_member(&app, "Can Yılmaz").await;
+    let (_, day) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{ayse}/workout-days"),
+        Some(json!({ "title": "Alt vücut" })),
+    )
+    .await;
+    let day_id = day["id"].as_str().expect("day id");
+
+    let mut foreign = lesson(&can, "2026-12-08T09:00:00Z", 45);
+    foreign["workout_day_id"] = json!(day_id);
+    let (status, _) = call(&app, Method::POST, "/v1/lessons", Some(foreign)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let mut own = lesson(&ayse, "2026-12-08T09:00:00Z", 45);
+    own["workout_day_id"] = json!(day_id);
+    let (status, created) = call(&app, Method::POST, "/v1/lessons", Some(own)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["workout_day_title"], "Alt vücut");
+
+    // Removing the day keeps the lesson but clears the link.
+    let (status, _) = call(
+        &app,
+        Method::DELETE,
+        &format!("/v1/workout-days/{day_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, listed) = call(
+        &app,
+        Method::GET,
+        "/v1/lessons?from=2026-12-08T00:00:00Z&to=2026-12-09T00:00:00Z",
+        None,
+    )
+    .await;
+    assert_eq!(listed[0]["workout_day_id"], Value::Null);
+    assert_eq!(listed[0]["member_id"], json!(ayse));
+}
+
+#[sqlx::test]
+async fn unknown_ids_return_not_found(db: PgPool) {
+    let app = test_app(db);
+    let missing = "00000000-0000-4000-8000-000000000000";
+
+    let (status, _) = call(&app, Method::GET, &format!("/v1/members/{missing}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(missing, "2026-12-07T09:00:00Z", 60)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{missing}/workout-days"),
+        Some(json!({ "title": "Üst vücut" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &app,
+        Method::DELETE,
+        &format!("/v1/lessons/{missing}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

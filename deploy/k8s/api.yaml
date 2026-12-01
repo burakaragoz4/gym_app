@@ -44,6 +44,11 @@ spec:
                 secretKeyRef:
                   name: gym-app-database
                   key: DATABASE_URL
+            - name: TRAINER_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: gym-app-api
+                  key: TRAINER_API_TOKEN
             - name: PORT
               value: "8080"
             - name: RUST_LOG
