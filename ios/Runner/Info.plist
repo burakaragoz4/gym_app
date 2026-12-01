@@ -66,13 +66,5 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<!-- TEMPORARY: the API is reached over plain HTTP by IP address until a
-	     domain with HTTPS exists. Remove this key together with
-	     deploy/k8s/api-nodeport-temporary.yaml. -->
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-	</dict>
 </dict>
 </plist>

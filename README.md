@@ -20,7 +20,7 @@ cd /opt/gym_app
 bash deploy/k8s/deploy.sh
 ```
 
-Script root'a özel dosyalarda rastgele PostgreSQL parolası ve antrenör API anahtarı üretir, Kubernetes Secret oluşturur, ayrı veritabanını ve API imajını kurar. Parola Git'e yazılmaz. API, veritabanı ve API servisleri cluster içindedir; hiçbir uygulama portu internete açılmaz.
+Script root'a özel dosyalarda rastgele PostgreSQL parolası ve antrenör API anahtarı üretir, Kubernetes Secret oluşturur, ayrı veritabanını ve API imajını kurar. Parola Git'e yazılmaz. API, veritabanı ve API servisleri cluster içindedir; dışarıya yalnızca HTTPS (8443) açılır.
 
 Kontrol:
 
@@ -55,10 +55,22 @@ Uygulama adresi ve anahtarı derleme sırasında alır; ikisi de Git'e yazılmaz
 
 ```sh
 flutter run --release \
-  --dart-define=API_BASE_URL=http://SUNUCU_IP:30080 \
+  --dart-define=API_BASE_URL=https://gymapi.tbctechstudio.com.tr:8443 \
   --dart-define=API_TOKEN=ANTRENOR_ANAHTARI
 ```
 
 `API_BASE_URL` verilmezse uygulama kaydedilmeyen örnek verilerle açılır (testler de böyle çalışır).
 
-**Geçici durum:** domain ve HTTPS kurulana kadar API, `deploy/k8s/api-nodeport-temporary.yaml` ile 30080 portundan şifresiz HTTP olarak açılır ve iOS uygulamasında şifresiz bağlantıya izin verilir (`ios/Runner/Info.plist` içindeki `NSAppTransportSecurity`). Domain geldiğinde ikisi de kaldırılmalı ve antrenör anahtarı yenilenmelidir; anahtar derlenmiş uygulamanın içinde de bulunduğu için uygulama dosyası paylaşılmamalıdır.
+API, `deploy/k8s/tls-proxy.yaml` içindeki ters vekil üzerinden `https://gymapi.tbctechstudio.com.tr:8443` adresinden sunulur; 80 ve 443 portları kullanılmaz. Antrenör anahtarı derlenmiş uygulamanın içinde bulunduğu için uygulama dosyası paylaşılmamalıdır.
+
+### Sertifika yenileme
+
+Sertifika Let's Encrypt'ten DNS doğrulamasıyla alınır ve 90 gün geçerlidir. 80/443 kullanılmadığı için yenileme otomatik değildir. Sunucuda root olarak:
+
+```sh
+certbot certonly --manual --preferred-challenges dns \\
+  --manual-auth-hook /root/.config/gym_app/acme-dns-hook.sh \\
+  -d gymapi.tbctechstudio.com.tr --force-renewal
+```
+
+Komut beklerken `/root/.config/gym_app/acme-txt-value` dosyasındaki değeri DNS sağlayıcısında `_acme-challenge.gymapi` adlı TXT kaydına yaz (eski değeri değiştir). Sertifika gelince `bash deploy/k8s/install-tls-cert.sh` çalıştır.
