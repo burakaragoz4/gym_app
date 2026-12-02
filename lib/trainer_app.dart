@@ -8,17 +8,11 @@ import 'package:share_plus/share_plus.dart';
 import 'api.dart';
 import 'demo_api.dart';
 
+part 'design.dart';
 part 'member_app.dart';
 part 'trainer_auth.dart';
 part 'trainer_screens.dart';
 part 'trainer_sheets.dart';
-
-const _ink = Color(0xFF18231D);
-const _muted = Color(0xFF7E8780);
-const _canvas = Color(0xFFF4F5F0);
-const _lime = Color(0xFFC9F36A);
-const _forest = Color(0xFF1F3327);
-const _line = Color(0xFFE9ECE6);
 
 class _BrandHeader extends StatelessWidget {
   const _BrandHeader({this.trailing});
@@ -36,14 +30,14 @@ class _BrandHeader extends StatelessWidget {
             color: _ink,
             borderRadius: BorderRadius.circular(14),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.fitness_center_rounded,
-            color: _lime,
+            color: _accentOnInk,
             size: 21,
           ),
         ),
         const SizedBox(width: 11),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -90,7 +84,7 @@ class _QuickAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: _surface,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -105,7 +99,7 @@ class _QuickAction extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: _ink,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -133,7 +127,7 @@ class _SectionHeader extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: _ink,
               fontSize: 17,
               fontWeight: FontWeight.w800,
@@ -186,12 +180,12 @@ class _SessionSectionCard extends StatelessWidget {
                   color: _lime,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(section.icon, color: _ink, size: 17),
+                child: Icon(section.icon, color: _onAccent, size: 17),
               ),
               const SizedBox(width: 10),
               Text(
                 section.title,
-                style: const TextStyle(
+                style: TextStyle(
                   color: _ink,
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
@@ -210,7 +204,7 @@ class _SessionSectionCard extends StatelessWidget {
                     width: 6,
                     height: 6,
                     margin: const EdgeInsets.only(top: 5, right: 10),
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: _ink,
                       shape: BoxShape.circle,
                     ),
@@ -221,7 +215,7 @@ class _SessionSectionCard extends StatelessWidget {
                       children: [
                         Text(
                           item.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _ink,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -230,7 +224,7 @@ class _SessionSectionCard extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           item.detail,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _muted,
                             fontSize: 12,
                             height: 1.3,
@@ -260,7 +254,7 @@ class _MemberRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 9),
       child: Material(
-        color: Colors.white,
+        color: _surface,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           onTap: onTap,
@@ -277,7 +271,7 @@ class _MemberRow extends StatelessWidget {
                     children: [
                       Text(
                         member.name,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _ink,
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
@@ -286,14 +280,14 @@ class _MemberRow extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         member.plan,
-                        style: const TextStyle(color: _muted, fontSize: 12),
+                        style: TextStyle(color: _muted, fontSize: 12),
                       ),
                     ],
                   ),
                 ),
                 _StatusBadge(label: member.status),
                 const SizedBox(width: 3),
-                const Icon(Icons.chevron_right_rounded, color: _muted),
+                Icon(Icons.chevron_right_rounded, color: _muted),
               ],
             ),
           ),
@@ -326,7 +320,9 @@ class _Avatar extends StatelessWidget {
       child: Text(
         initials,
         style: TextStyle(
-          color: _ink,
+          color: ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+              ? const Color(0xFFFFFFFF)
+              : const Color(0xFF18231D),
           fontSize: size * 0.31,
           fontWeight: FontWeight.w800,
         ),
@@ -346,15 +342,15 @@ class _StatusBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: switch (label) {
-          'Yeni' => const Color(0xFFE9EEFA),
+          'Yeni' => _tintBlue,
           'Pasif' => _line,
-          _ => const Color(0xFFEAF2DE),
+          _ => _tintGreen,
         },
         borderRadius: BorderRadius.circular(99),
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           color: _ink,
           fontSize: 11,
           fontWeight: FontWeight.w700,
@@ -375,7 +371,7 @@ class _InfoStrip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFFEAF2DE),
+        color: _tintGreen,
         borderRadius: BorderRadius.circular(15),
       ),
       child: Row(
@@ -385,7 +381,7 @@ class _InfoStrip extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 color: _ink,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -415,7 +411,7 @@ class _DetailInfoCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 9),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _surface,
         borderRadius: BorderRadius.circular(17),
       ),
       child: Row(
@@ -428,17 +424,14 @@ class _DetailInfoCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: _ink,
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  detail,
-                  style: const TextStyle(color: _muted, fontSize: 12),
-                ),
+                Text(detail, style: TextStyle(color: _muted, fontSize: 12)),
               ],
             ),
           ),
@@ -565,7 +558,7 @@ Future<T?> _showFormSheet<T>(BuildContext context, Widget sheet) {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Colors.white,
+    backgroundColor: _surface,
     builder: (context) => sheet,
   );
 }
@@ -1429,7 +1422,7 @@ class _TrainerAppState extends State<TrainerApp> {
       listenable: _studio,
       builder: (context, _) {
         if (_studio.loading) {
-          return const Scaffold(
+          return Scaffold(
             body: Center(child: CircularProgressIndicator(color: _ink)),
           );
         }
@@ -1782,9 +1775,9 @@ class _LoadErrorScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.cloud_off_rounded, color: _muted, size: 44),
+                Icon(Icons.cloud_off_rounded, color: _muted, size: 44),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Veriler yüklenemedi',
                   style: TextStyle(
                     color: _ink,
@@ -1796,7 +1789,7 @@ class _LoadErrorScreen extends StatelessWidget {
                 Text(
                   message,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: _muted, fontSize: 14),
+                  style: TextStyle(color: _muted, fontSize: 14),
                 ),
                 const SizedBox(height: 20),
                 FilledButton.icon(
@@ -1805,7 +1798,7 @@ class _LoadErrorScreen extends StatelessWidget {
                   label: const Text('Tekrar dene'),
                   style: FilledButton.styleFrom(
                     backgroundColor: _ink,
-                    foregroundColor: Colors.white,
+                    foregroundColor: _onInk,
                   ),
                 ),
                 if (onSignOut != null) ...[

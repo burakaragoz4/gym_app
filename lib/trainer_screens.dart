@@ -1,6 +1,6 @@
 part of 'trainer_app.dart';
 
-const _previewFooter = Center(
+Widget get _previewFooter => Center(
   child: Text(
     'Örnek içerik · Henüz sunucuya bağlı değil',
     style: TextStyle(color: _muted, fontSize: 12),
@@ -64,7 +64,7 @@ class _HomeScreen extends StatelessWidget {
               onPressed: onOpenReminders,
               tooltip: 'Hatırlatmalar',
               style: IconButton.styleFrom(
-                backgroundColor: Colors.white,
+                backgroundColor: _surface,
                 foregroundColor: _ink,
                 fixedSize: const Size(46, 46),
               ),
@@ -75,7 +75,7 @@ class _HomeScreen extends StatelessWidget {
         const SizedBox(height: 28),
         Text(
           '$greeting 👋',
-          style: const TextStyle(
+          style: TextStyle(
             color: _muted,
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -84,10 +84,7 @@ class _HomeScreen extends StatelessWidget {
         const SizedBox(height: 5),
         Text('Bugün kontrol sende.', style: _screenTitleStyle(context)),
         const SizedBox(height: 5),
-        Text(
-          _longDate(now),
-          style: const TextStyle(color: _muted, fontSize: 13),
-        ),
+        Text(_longDate(now), style: TextStyle(color: _muted, fontSize: 13)),
         const SizedBox(height: 22),
         _TodayHero(
           title: appointments.isEmpty
@@ -110,7 +107,7 @@ class _HomeScreen extends StatelessWidget {
                 icon: Icons.schedule_rounded,
                 value: '${appointments.length}',
                 label: 'Bugünkü ders',
-                tint: const Color(0xFFEAF2DE),
+                tint: _tintGreen,
                 onTap: onOpenSchedule,
               ),
             ),
@@ -120,7 +117,7 @@ class _HomeScreen extends StatelessWidget {
                 icon: Icons.people_alt_outlined,
                 value: '${members.length}',
                 label: 'Üye',
-                tint: const Color(0xFFE9EEFA),
+                tint: _tintBlue,
                 onTap: onOpenMembers,
               ),
             ),
@@ -130,7 +127,7 @@ class _HomeScreen extends StatelessWidget {
                 icon: Icons.fiber_new_outlined,
                 value: '${studio.newMemberCount}',
                 label: 'Yeni üye',
-                tint: const Color(0xFFF8EADF),
+                tint: _tintOrange,
                 onTap: onOpenNewMembers,
               ),
             ),
@@ -265,7 +262,7 @@ class _ScheduleScreen extends StatelessWidget {
             tooltip: 'Ders ekle',
             style: IconButton.styleFrom(
               backgroundColor: _lime,
-              foregroundColor: _ink,
+              foregroundColor: _onAccent,
               fixedSize: const Size(46, 46),
             ),
             icon: const Icon(Icons.add_rounded),
@@ -286,7 +283,7 @@ class _ScheduleScreen extends StatelessWidget {
                 children: [
                   Text(
                     weekLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _ink,
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
@@ -297,7 +294,7 @@ class _ScheduleScreen extends StatelessWidget {
                     weekCount == 0
                         ? 'Bu hafta ders yok'
                         : 'Bu hafta $weekCount ders',
-                    style: const TextStyle(color: _muted, fontSize: 12),
+                    style: TextStyle(color: _muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -334,7 +331,7 @@ class _ScheduleScreen extends StatelessWidget {
             Expanded(
               child: Text(
                 _longDate(selectedDay),
-                style: const TextStyle(
+                style: TextStyle(
                   color: _ink,
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
@@ -353,7 +350,7 @@ class _ScheduleScreen extends StatelessWidget {
             else
               Text(
                 '${appointments.length} ders',
-                style: const TextStyle(
+                style: TextStyle(
                   color: _muted,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -378,7 +375,7 @@ class _ScheduleScreen extends StatelessWidget {
                   hours == null
                       ? 'Çalışma dışı gün'
                       : 'Çalışma saatleri ${hours.start}–${hours.end}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: _muted,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -408,7 +405,7 @@ class _ScheduleScreen extends StatelessWidget {
             label: const Text('Bu güne ders ekle'),
             style: OutlinedButton.styleFrom(
               foregroundColor: _ink,
-              side: const BorderSide(color: _line),
+              side: BorderSide(color: _line),
               padding: const EdgeInsets.symmetric(vertical: 15),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -430,12 +427,12 @@ class _ScheduleScreen extends StatelessWidget {
         const SizedBox(height: 10),
         if (agenda.isEmpty)
           Material(
-            color: Colors.white,
+            color: _surface,
             borderRadius: BorderRadius.circular(17),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onAddAgenda,
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.all(16),
                 child: Row(
                   children: [
@@ -455,7 +452,7 @@ class _ScheduleScreen extends StatelessWidget {
         else
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: _surface,
               borderRadius: BorderRadius.circular(17),
             ),
             clipBehavior: Clip.antiAlias,
@@ -464,8 +461,7 @@ class _ScheduleScreen extends StatelessWidget {
               child: Column(
                 children: [
                   for (final (index, item) in agenda.indexed) ...[
-                    if (index > 0)
-                      const Divider(height: 1, color: _line, indent: 52),
+                    if (index > 0) Divider(height: 1, color: _line, indent: 52),
                     _AgendaRow(
                       item: item,
                       onToggle: () => onToggleAgenda(item),
@@ -501,7 +497,7 @@ class _WeekArrow extends StatelessWidget {
       onPressed: onTap,
       tooltip: tooltip,
       style: IconButton.styleFrom(
-        backgroundColor: Colors.white,
+        backgroundColor: _surface,
         foregroundColor: _ink,
       ),
       icon: Icon(icon),
@@ -563,7 +559,7 @@ class _MembersScreenState extends State<_MembersScreen> {
             tooltip: 'Üye ekle',
             style: IconButton.styleFrom(
               backgroundColor: _lime,
-              foregroundColor: _ink,
+              foregroundColor: _onAccent,
               fixedSize: const Size(46, 46),
             ),
             icon: const Icon(Icons.person_add_alt_1_rounded),
@@ -574,7 +570,7 @@ class _MembersScreenState extends State<_MembersScreen> {
         const SizedBox(height: 5),
         Text(
           '${members.length} üye · Profilleri ve planları yönet',
-          style: const TextStyle(color: _muted, fontSize: 13),
+          style: TextStyle(color: _muted, fontSize: 13),
         ),
         const SizedBox(height: 19),
         TextField(
@@ -583,14 +579,14 @@ class _MembersScreenState extends State<_MembersScreen> {
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             hintText: 'İsim veya hedefle ara',
-            fillColor: Colors.white,
-            prefixIcon: const Icon(Icons.search_rounded, color: _muted),
+            fillColor: _surface,
+            prefixIcon: Icon(Icons.search_rounded, color: _muted),
             suffixIcon: _searchController.text.isEmpty
                 ? null
                 : IconButton(
                     onPressed: _clearSearch,
                     tooltip: 'Aramayı temizle',
-                    icon: const Icon(Icons.close_rounded, color: _muted),
+                    icon: Icon(Icons.close_rounded, color: _muted),
                   ),
           ),
         ),
@@ -604,7 +600,7 @@ class _MembersScreenState extends State<_MembersScreen> {
                     ? '$filter · ${members.length}'
                     : '$filter · ${members.where((member) => member.status == filter).length}',
                 selected: widget.filter == filter,
-                background: Colors.white,
+                background: _surface,
                 onTap: () => widget.onFilterChanged(filter),
               ),
           ],
@@ -693,18 +689,18 @@ class _ProfileScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: _surface,
             borderRadius: BorderRadius.circular(22),
           ),
           child: Row(
             children: [
-              const _Avatar(name: 'Antrenör', size: 54, color: _lime),
+              _Avatar(name: 'Antrenör', size: 54, color: _lime),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Antrenör hesabı',
                       style: TextStyle(
                         color: _ink,
@@ -717,7 +713,7 @@ class _ProfileScreen extends StatelessWidget {
                       account?.email ?? 'Örnek veri · giriş yok',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: _muted, fontSize: 12),
+                      style: TextStyle(color: _muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -735,7 +731,7 @@ class _ProfileScreen extends StatelessWidget {
                 icon: Icons.event_note_rounded,
                 value: '${studio.lessonCountInWeek(DateTime.now())}',
                 label: 'Planlı ders',
-                tint: const Color(0xFFEAF2DE),
+                tint: _tintGreen,
               ),
             ),
             const SizedBox(width: 10),
@@ -744,7 +740,7 @@ class _ProfileScreen extends StatelessWidget {
                 icon: Icons.people_alt_outlined,
                 value: '${studio.activeMembers.length}',
                 label: 'Üye',
-                tint: const Color(0xFFE9EEFA),
+                tint: _tintBlue,
               ),
             ),
             const SizedBox(width: 10),
@@ -753,7 +749,7 @@ class _ProfileScreen extends StatelessWidget {
                 icon: Icons.event_busy_outlined,
                 value: '${studio.membersWithoutLesson.length}',
                 label: 'Derssiz üye',
-                tint: const Color(0xFFF8EADF),
+                tint: _tintOrange,
               ),
             ),
           ],
@@ -764,7 +760,7 @@ class _ProfileScreen extends StatelessWidget {
         Container(
           margin: const EdgeInsets.only(bottom: 9),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: _surface,
             borderRadius: BorderRadius.circular(17),
           ),
           clipBehavior: Clip.antiAlias,
@@ -772,8 +768,8 @@ class _ProfileScreen extends StatelessWidget {
             type: MaterialType.transparency,
             child: ListTile(
               onTap: onEditHours,
-              leading: const Icon(Icons.schedule_rounded, color: _ink),
-              title: const Text(
+              leading: Icon(Icons.schedule_rounded, color: _ink),
+              title: Text(
                 'Çalışma saatleri',
                 style: TextStyle(
                   color: _ink,
@@ -783,9 +779,9 @@ class _ProfileScreen extends StatelessWidget {
               ),
               subtitle: Text(
                 _hoursSummary,
-                style: const TextStyle(color: _muted, fontSize: 12),
+                style: TextStyle(color: _muted, fontSize: 12),
               ),
-              trailing: const Icon(Icons.chevron_right_rounded, color: _muted),
+              trailing: Icon(Icons.chevron_right_rounded, color: _muted),
             ),
           ),
         ),
@@ -793,7 +789,12 @@ class _ProfileScreen extends StatelessWidget {
           icon: Icons.notifications_none_rounded,
           title: 'Bildirim tercihleri',
         ),
-        const _ProfileMenuTile(icon: Icons.palette_outlined, title: 'Görünüm'),
+        _SettingsTile(
+          icon: Icons.palette_outlined,
+          title: 'Görünüm',
+          subtitle: _appearanceLabel(context),
+          onTap: () => _showAppearancePicker(context),
+        ),
         const _ProfileMenuTile(
           icon: Icons.help_outline_rounded,
           title: 'Yardım ve destek',
@@ -806,8 +807,8 @@ class _ProfileScreen extends StatelessWidget {
             label: const Text('Çıkış yap'),
             style: OutlinedButton.styleFrom(
               foregroundColor: _danger,
-              side: const BorderSide(color: _line),
-              backgroundColor: Colors.white,
+              side: BorderSide(color: _line),
+              backgroundColor: _surface,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(15),
@@ -816,7 +817,7 @@ class _ProfileScreen extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 18),
-        const Center(
+        Center(
           child: Text(
             'Form Studio · Önizleme sürümü',
             style: TextStyle(color: _muted, fontSize: 12),
@@ -903,7 +904,7 @@ class _MemberDetailScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: _surface,
                   borderRadius: BorderRadius.circular(22),
                 ),
                 child: Row(
@@ -916,7 +917,7 @@ class _MemberDetailScreen extends StatelessWidget {
                         children: [
                           Text(
                             member.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: _ink,
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
@@ -929,7 +930,7 @@ class _MemberDetailScreen extends StatelessWidget {
                               if (member.phone.isNotEmpty) member.phone,
                               if (member.hasAccount) 'Uygulamada',
                             ].join(' · '),
-                            style: const TextStyle(color: _muted, fontSize: 12),
+                            style: TextStyle(color: _muted, fontSize: 12),
                           ),
                         ],
                       ),
@@ -939,7 +940,7 @@ class _MemberDetailScreen extends StatelessWidget {
                 ),
               ),
             ),
-            const TabBar(
+            TabBar(
               tabAlignment: TabAlignment.fill,
               labelColor: _ink,
               unselectedLabelColor: _muted,
@@ -1078,7 +1079,7 @@ class _MemberOverview extends StatelessWidget {
           label: const Text('Ders planla'),
           style: FilledButton.styleFrom(
             backgroundColor: _ink,
-            foregroundColor: Colors.white,
+            foregroundColor: _onInk,
             padding: const EdgeInsets.symmetric(vertical: 14),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(15),
@@ -1149,7 +1150,7 @@ class _MeasurementsTab extends StatelessWidget {
             label: const Text('Ölçüm ekle'),
             style: FilledButton.styleFrom(
               backgroundColor: _ink,
-              foregroundColor: Colors.white,
+              foregroundColor: _onInk,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(15),
@@ -1221,7 +1222,7 @@ class _MeasurementCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(15, 8, 4, 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _surface,
         borderRadius: BorderRadius.circular(17),
       ),
       child: Column(
@@ -1229,12 +1230,12 @@ class _MeasurementCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.event_note_rounded, color: _ink, size: 19),
+              Icon(Icons.event_note_rounded, color: _ink, size: 19),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   _longDate(measurement.date),
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: _ink,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
@@ -1270,11 +1271,11 @@ class _MeasurementCard extends StatelessWidget {
                       children: [
                         TextSpan(
                           text: '${field.label} ',
-                          style: const TextStyle(color: _muted),
+                          style: TextStyle(color: _muted),
                         ),
                         TextSpan(
                           text: '${_formatNumber(value)} ${field.unit}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _ink,
                             fontWeight: FontWeight.w800,
                           ),
@@ -1282,7 +1283,7 @@ class _MeasurementCard extends StatelessWidget {
                         if (previous(field.key) case final before?)
                           TextSpan(
                             text: '  ${_change(value - before)}',
-                            style: const TextStyle(color: _muted),
+                            style: TextStyle(color: _muted),
                           ),
                       ],
                     ),
@@ -1335,7 +1336,7 @@ class _TodayHero extends StatelessWidget {
                   ),
                 ),
               ),
-              const Positioned(
+              Positioned(
                 right: 24,
                 top: 20,
                 child: Icon(Icons.bolt_rounded, color: _lime, size: 40),
@@ -1354,7 +1355,7 @@ class _TodayHero extends StatelessWidget {
                         color: Colors.white.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(99),
                       ),
-                      child: const Text(
+                      child: Text(
                         'BUGÜNÜN ÖZETİ',
                         style: TextStyle(
                           color: _lime,
@@ -1389,7 +1390,7 @@ class _TodayHero extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 5),
-                        const Icon(
+                        Icon(
                           Icons.arrow_forward_rounded,
                           color: _lime,
                           size: 16,
@@ -1425,7 +1426,7 @@ class _MetricCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: _surface,
       borderRadius: BorderRadius.circular(19),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1447,7 +1448,7 @@ class _MetricCard extends StatelessWidget {
               const SizedBox(height: 11),
               Text(
                 value,
-                style: const TextStyle(
+                style: TextStyle(
                   color: _ink,
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
@@ -1458,7 +1459,7 @@ class _MetricCard extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: _muted,
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
@@ -1497,7 +1498,7 @@ class _AppointmentCard extends StatelessWidget {
     return Opacity(
       opacity: dimmed ? 0.55 : 1,
       child: Material(
-        color: Colors.white,
+        color: _surface,
         borderRadius: BorderRadius.circular(19),
         child: InkWell(
           onTap: () => _showAppointmentDetails(
@@ -1524,7 +1525,7 @@ class _AppointmentCard extends StatelessWidget {
                   width: 50,
                   child: Text(
                     appointment.time,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _ink,
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
@@ -1546,7 +1547,7 @@ class _AppointmentCard extends StatelessWidget {
                         appointment.memberName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _ink,
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
@@ -1559,16 +1560,12 @@ class _AppointmentCard extends StatelessWidget {
                             : '$label · ${appointment.title}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: _muted, fontSize: 12),
+                        style: TextStyle(color: _muted, fontSize: 12),
                       ),
                     ],
                   ),
                 ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: _muted,
-                  size: 20,
-                ),
+                Icon(Icons.chevron_right_rounded, color: _muted, size: 20),
               ],
             ),
           ),
@@ -1603,12 +1600,12 @@ class _DayChip extends StatelessWidget {
       color: selected
           ? _ink
           : dayOff
-          ? Colors.white.withValues(alpha: 0.45)
-          : Colors.white,
+          ? _surface.withValues(alpha: 0.45)
+          : _surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: isToday && !selected
-            ? const BorderSide(color: _ink, width: 1.4)
+            ? BorderSide(color: _ink, width: 1.4)
             : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
@@ -1621,7 +1618,7 @@ class _DayChip extends StatelessWidget {
               Text(
                 _weekdayShort[date.weekday - 1],
                 style: TextStyle(
-                  color: selected ? Colors.white70 : _muted,
+                  color: selected ? _onInk.withValues(alpha: 0.7) : _muted,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
@@ -1630,7 +1627,7 @@ class _DayChip extends StatelessWidget {
               Text(
                 '${date.day}',
                 style: TextStyle(
-                  color: selected ? _lime : _ink,
+                  color: selected ? _accentOnInk : _ink,
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                 ),
@@ -1644,8 +1641,8 @@ class _DayChip extends StatelessWidget {
                   color: !hasLessons
                       ? Colors.transparent
                       : selected
-                      ? _lime
-                      : const Color(0xFF86A956),
+                      ? _accentOnInk
+                      : _success,
                 ),
               ),
             ],
@@ -1666,7 +1663,7 @@ class _EmptyScheduleCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(19),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _surface,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
@@ -1674,14 +1671,11 @@ class _EmptyScheduleCard extends StatelessWidget {
           Container(
             width: 48,
             height: 48,
-            decoration: const BoxDecoration(
-              color: _canvas,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.event_available_rounded, color: _ink),
+            decoration: BoxDecoration(color: _canvas, shape: BoxShape.circle),
+            child: Icon(Icons.event_available_rounded, color: _ink),
           ),
           const SizedBox(height: 11),
-          const Text(
+          Text(
             'Bu gün için ders yok',
             style: TextStyle(
               color: _ink,
@@ -1690,7 +1684,7 @@ class _EmptyScheduleCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Yeni bir ders ekleyerek programını oluştur.',
             textAlign: TextAlign.center,
             style: TextStyle(color: _muted, fontSize: 13),
@@ -1702,7 +1696,7 @@ class _EmptyScheduleCard extends StatelessWidget {
             label: const Text('Ders ekle'),
             style: FilledButton.styleFrom(
               backgroundColor: _lime,
-              foregroundColor: _ink,
+              foregroundColor: _onAccent,
             ),
           ),
         ],
@@ -1724,7 +1718,7 @@ class _ProfileMenuTile extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _surface,
         borderRadius: BorderRadius.circular(17),
       ),
       child: ListTile(
@@ -1732,7 +1726,7 @@ class _ProfileMenuTile extends StatelessWidget {
         leading: Icon(icon, color: _muted),
         title: Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             color: _muted,
             fontSize: 14,
             fontWeight: FontWeight.w700,
@@ -1744,7 +1738,7 @@ class _ProfileMenuTile extends StatelessWidget {
             color: _canvas,
             borderRadius: BorderRadius.circular(99),
           ),
-          child: const Text(
+          child: Text(
             'Yakında',
             style: TextStyle(
               color: _muted,
@@ -1775,16 +1769,16 @@ class _EmptyMembersCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _surface,
         borderRadius: BorderRadius.circular(19),
       ),
       child: Column(
         children: [
-          const Icon(Icons.person_search_rounded, color: _muted, size: 30),
+          Icon(Icons.person_search_rounded, color: _muted, size: 30),
           const SizedBox(height: 10),
           Text(
             message,
-            style: const TextStyle(
+            style: TextStyle(
               color: _ink,
               fontSize: 14,
               fontWeight: FontWeight.w700,
@@ -1807,13 +1801,15 @@ class _PillChoice extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.background = _canvas,
+    this.background,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final Color background;
+
+  /// Defaults to the canvas color.
+  final Color? background;
 
   @override
   Widget build(BuildContext context) {
@@ -1823,11 +1819,11 @@ class _PillChoice extends StatelessWidget {
       onSelected: (_) => onTap(),
       showCheckmark: false,
       selectedColor: _ink,
-      backgroundColor: background,
+      backgroundColor: background ?? _canvas,
       side: BorderSide.none,
       shape: const StadiumBorder(),
       labelStyle: TextStyle(
-        color: selected ? Colors.white : _ink,
+        color: selected ? _onInk : _ink,
         fontSize: 13,
         fontWeight: FontWeight.w700,
       ),
@@ -1932,10 +1928,10 @@ class _WorkoutTab extends StatelessWidget {
             padding: const EdgeInsets.all(20),
             margin: const EdgeInsets.only(bottom: 14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: _surface,
               borderRadius: BorderRadius.circular(19),
             ),
-            child: const Column(
+            child: Column(
               children: [
                 Icon(Icons.fitness_center_rounded, color: _muted, size: 30),
                 SizedBox(height: 10),
@@ -1972,7 +1968,7 @@ class _WorkoutTab extends StatelessWidget {
           label: const Text('Antrenman günü ekle'),
           style: FilledButton.styleFrom(
             backgroundColor: _ink,
-            foregroundColor: Colors.white,
+            foregroundColor: _onInk,
             padding: const EdgeInsets.symmetric(vertical: 14),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(15),
@@ -2004,7 +2000,7 @@ class _WorkoutDayCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _surface,
         borderRadius: BorderRadius.circular(19),
       ),
       clipBehavior: Clip.antiAlias,
@@ -2024,9 +2020,9 @@ class _WorkoutDayCard extends StatelessWidget {
                       color: _lime,
                       borderRadius: BorderRadius.circular(11),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.fitness_center_rounded,
-                      color: _ink,
+                      color: _onAccent,
                       size: 18,
                     ),
                   ),
@@ -2037,7 +2033,7 @@ class _WorkoutDayCard extends StatelessWidget {
                       children: [
                         Text(
                           day.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _ink,
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
@@ -2048,7 +2044,7 @@ class _WorkoutDayCard extends StatelessWidget {
                           day.exercises.isEmpty
                               ? 'Hareket eklenmedi'
                               : '${day.exercises.length} hareket',
-                          style: const TextStyle(color: _muted, fontSize: 12),
+                          style: TextStyle(color: _muted, fontSize: 12),
                         ),
                       ],
                     ),
@@ -2064,7 +2060,7 @@ class _WorkoutDayCard extends StatelessWidget {
               ),
             ),
             for (final exercise in day.exercises) ...[
-              const Divider(height: 1, color: _line, indent: 15),
+              Divider(height: 1, color: _line, indent: 15),
               InkWell(
                 onTap: onEditExercise == null
                     ? null
@@ -2079,7 +2075,7 @@ class _WorkoutDayCard extends StatelessWidget {
                           children: [
                             Text(
                               exercise.name,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: _ink,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
@@ -2088,10 +2084,7 @@ class _WorkoutDayCard extends StatelessWidget {
                             const SizedBox(height: 3),
                             Text(
                               exercise.detail,
-                              style: const TextStyle(
-                                color: _muted,
-                                fontSize: 12,
-                              ),
+                              style: TextStyle(color: _muted, fontSize: 12),
                             ),
                           ],
                         ),
@@ -2109,7 +2102,7 @@ class _WorkoutDayCard extends StatelessWidget {
               ),
             ],
             if (onAddExercise != null) ...[
-              const Divider(height: 1, color: _line),
+              Divider(height: 1, color: _line),
               TextButton.icon(
                 onPressed: onAddExercise,
                 icon: const Icon(Icons.add_rounded, size: 19),
@@ -2201,7 +2194,7 @@ class _NutritionTab extends StatelessWidget {
     required String title,
     required String message,
     required String action,
-    Color color = _danger,
+    Color? color,
   }) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -2215,7 +2208,7 @@ class _NutritionTab extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: color),
+            style: FilledButton.styleFrom(backgroundColor: color ?? _danger),
             child: Text(action),
           ),
         ],
@@ -2261,7 +2254,7 @@ class _NutritionTab extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       children: [
         Material(
-          color: hasNotes ? const Color(0xFFF8EADF) : Colors.white,
+          color: hasNotes ? _tintOrange : _surface,
           borderRadius: BorderRadius.circular(17),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -2271,17 +2264,13 @@ class _NutritionTab extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.health_and_safety_outlined,
-                    color: _ink,
-                    size: 20,
-                  ),
+                  Icon(Icons.health_and_safety_outlined, color: _ink, size: 20),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Alerji ve beslenme notları',
                           style: TextStyle(
                             color: _ink,
@@ -2303,7 +2292,7 @@ class _NutritionTab extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(Icons.edit_outlined, color: _muted, size: 18),
+                  Icon(Icons.edit_outlined, color: _muted, size: 18),
                 ],
               ),
             ),
@@ -2315,10 +2304,10 @@ class _NutritionTab extends StatelessWidget {
             padding: const EdgeInsets.all(20),
             margin: const EdgeInsets.only(bottom: 14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: _surface,
               borderRadius: BorderRadius.circular(19),
             ),
-            child: const Column(
+            child: Column(
               children: [
                 Icon(Icons.restaurant_menu_rounded, color: _muted, size: 30),
                 SizedBox(height: 10),
@@ -2354,7 +2343,7 @@ class _NutritionTab extends StatelessWidget {
           label: const Text('Beslenme günü ekle'),
           style: FilledButton.styleFrom(
             backgroundColor: _ink,
-            foregroundColor: Colors.white,
+            foregroundColor: _onInk,
             padding: const EdgeInsets.symmetric(vertical: 14),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(15),
@@ -2376,7 +2365,7 @@ class _NutritionTab extends StatelessWidget {
             child: Center(
               child: Text(
                 'Geçmişte ${member.archivedDietPlans} plan saklanıyor.',
-                style: const TextStyle(color: _muted, fontSize: 12),
+                style: TextStyle(color: _muted, fontSize: 12),
               ),
             ),
           ),
@@ -2405,7 +2394,7 @@ class _DietDayCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _surface,
         borderRadius: BorderRadius.circular(19),
       ),
       clipBehavior: Clip.antiAlias,
@@ -2425,9 +2414,9 @@ class _DietDayCard extends StatelessWidget {
                       color: _lime,
                       borderRadius: BorderRadius.circular(11),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.restaurant_menu_rounded,
-                      color: _ink,
+                      color: _onAccent,
                       size: 18,
                     ),
                   ),
@@ -2438,7 +2427,7 @@ class _DietDayCard extends StatelessWidget {
                       children: [
                         Text(
                           day.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _ink,
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
@@ -2449,7 +2438,7 @@ class _DietDayCard extends StatelessWidget {
                           day.meals.isEmpty
                               ? 'Öğün eklenmedi'
                               : '${day.meals.length} öğün',
-                          style: const TextStyle(color: _muted, fontSize: 12),
+                          style: TextStyle(color: _muted, fontSize: 12),
                         ),
                       ],
                     ),
@@ -2465,7 +2454,7 @@ class _DietDayCard extends StatelessWidget {
               ),
             ),
             for (final meal in day.meals) ...[
-              const Divider(height: 1, color: _line, indent: 15),
+              Divider(height: 1, color: _line, indent: 15),
               InkWell(
                 onTap: onEditMeal == null ? null : () => onEditMeal!(meal),
                 child: Padding(
@@ -2476,7 +2465,7 @@ class _DietDayCard extends StatelessWidget {
                         width: 48,
                         child: Text(
                           meal.time ?? '—',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _muted,
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
@@ -2489,7 +2478,7 @@ class _DietDayCard extends StatelessWidget {
                           children: [
                             Text(
                               meal.title,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: _ink,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
@@ -2499,7 +2488,7 @@ class _DietDayCard extends StatelessWidget {
                               const SizedBox(height: 3),
                               Text(
                                 meal.description,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: _muted,
                                   fontSize: 12,
                                   height: 1.3,
@@ -2522,7 +2511,7 @@ class _DietDayCard extends StatelessWidget {
               ),
             ],
             if (onAddMeal != null) ...[
-              const Divider(height: 1, color: _line),
+              Divider(height: 1, color: _line),
               TextButton.icon(
                 onPressed: onAddMeal,
                 icon: const Icon(Icons.add_rounded, size: 19),
@@ -2595,7 +2584,7 @@ class _AgendaRow extends StatelessWidget {
                         details.join(' · '),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: _muted, fontSize: 12),
+                        style: TextStyle(color: _muted, fontSize: 12),
                       ),
                     ],
                   ],

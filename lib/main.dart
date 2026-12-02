@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'demo_api.dart';
@@ -11,91 +12,65 @@ import 'trainer_app.dart';
 /// on built-in sample data that is never saved, and without sign-in.
 const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
+const _appearanceKey = 'appearance_mode';
+
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+  final appearance = GymAppearance(
+    mode: AppearanceMode.values.firstWhere(
+      (mode) => mode.name == prefs.getString(_appearanceKey),
+      orElse: () => AppearanceMode.system,
+    ),
+  );
+  appearance.addListener(
+    () => prefs.setString(_appearanceKey, appearance.mode.name),
+  );
+
   if (_apiBaseUrl.isEmpty) {
-    runApp(GymApp(api: InMemoryGymApi()));
+    runApp(GymApp(api: InMemoryGymApi(), appearance: appearance));
     return;
   }
-  WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(const GymApp());
+  runApp(GymApp(appearance: appearance));
 }
 
-class GymApp extends StatelessWidget {
+class GymApp extends StatefulWidget {
   /// Without [api] the app asks the user to sign in and talks to
   /// `API_BASE_URL` on their behalf.
-  const GymApp({super.key, this.api});
+  const GymApp({super.key, this.api, this.appearance});
 
   final GymApi? api;
 
+  /// Light/dark settings; a default one is created when omitted.
+  final GymAppearance? appearance;
+
+  @override
+  State<GymApp> createState() => _GymAppState();
+}
+
+class _GymAppState extends State<GymApp> {
+  late final _appearance = widget.appearance ?? GymAppearance();
+
   @override
   Widget build(BuildContext context) {
-    const accent = Color(0xFFC9F36A);
-    const ink = Color(0xFF18231D);
-
-    return MaterialApp(
-      title: 'Form Studio',
-      debugShowCheckedModeBanner: false,
-      locale: const Locale('tr'),
-      supportedLocales: const [Locale('tr')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF4F5F0),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: accent,
-          brightness: Brightness.light,
-          surface: const Color(0xFFF4F5F0),
-          primary: ink,
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFF4F5F0),
-          foregroundColor: ink,
-          centerTitle: false,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: Colors.white,
-          indicatorColor: accent,
-          labelTextStyle: WidgetStateProperty.resolveWith((states) {
-            return TextStyle(
-              color: states.contains(WidgetState.selected)
-                  ? ink
-                  : const Color(0xFF7E8780),
-              fontSize: 12,
-              fontWeight: states.contains(WidgetState.selected)
-                  ? FontWeight.w700
-                  : FontWeight.w500,
-            );
-          }),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: const Color(0xFFF4F5F0),
-          hintStyle: const TextStyle(color: Color(0xFF939B94)),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 14,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: ink, width: 1.2),
-          ),
+    return MediaQuery.fromView(
+      view: View.of(context),
+      child: AppearanceScope(
+        appearance: _appearance,
+        builder: (context, palette) => MaterialApp(
+          title: 'Form Studio',
+          debugShowCheckedModeBanner: false,
+          locale: const Locale('tr'),
+          supportedLocales: const [Locale('tr')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: palette.toTheme(),
+          home: switch (widget.api) {
+            final api? => TrainerApp(api: api),
+            null => const SignInGate(baseUrl: _apiBaseUrl),
+          },
         ),
       ),
-      home: switch (api) {
-        final api? => TrainerApp(api: api),
-        null => const SignInGate(baseUrl: _apiBaseUrl),
-      },
     );
   }
 }

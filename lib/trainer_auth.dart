@@ -143,7 +143,7 @@ class _SessionLoaderState extends State<_SessionLoader> {
       future: _session,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
+          return Scaffold(
             body: Center(child: CircularProgressIndicator(color: _ink)),
           );
         }
@@ -194,9 +194,9 @@ class _NoAccountScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.link_off_rounded, color: _muted, size: 44),
+                Icon(Icons.link_off_rounded, color: _muted, size: 44),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Hesabın henüz bağlı değil',
                   textAlign: TextAlign.center,
                   style: TextStyle(
@@ -210,7 +210,7 @@ class _NoAccountScreen extends StatelessWidget {
                   '$email ile giriş yaptın. Antrenörünün gönderdiği davet '
                   'koduyla hesabını bağlayabilirsin.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: _muted, fontSize: 14),
+                  style: TextStyle(color: _muted, fontSize: 14),
                 ),
                 const SizedBox(height: 22),
                 FilledButton.icon(
@@ -219,7 +219,7 @@ class _NoAccountScreen extends StatelessWidget {
                   label: const Text('Davet kodunu gir'),
                   style: FilledButton.styleFrom(
                     backgroundColor: _ink,
-                    foregroundColor: Colors.white,
+                    foregroundColor: _onInk,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -341,7 +341,7 @@ class _SignInScreenState extends State<_SignInScreen> {
               const SizedBox(height: 40),
               Text('Giriş yap', style: _screenTitleStyle(context)),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Hesabınla devam et.',
                 style: TextStyle(color: _muted, fontSize: 14),
               ),
@@ -358,7 +358,7 @@ class _SignInScreenState extends State<_SignInScreen> {
                 onFieldSubmitted: (_) => _signIn(),
                 decoration: InputDecoration(
                   labelText: 'Şifre',
-                  fillColor: Colors.white,
+                  fillColor: _surface,
                   prefixIcon: const Icon(Icons.lock_outline_rounded),
                   suffixIcon: IconButton(
                     onPressed: () => setState(() {
@@ -390,7 +390,7 @@ class _SignInScreenState extends State<_SignInScreen> {
                 onPressed: _signIn,
               ),
               const SizedBox(height: 28),
-              const Divider(color: _line),
+              Divider(color: _line),
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: _busy ? null : widget.onInvite,
@@ -398,8 +398,8 @@ class _SignInScreenState extends State<_SignInScreen> {
                 label: const Text('Davet kodum var'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _ink,
-                  backgroundColor: Colors.white,
-                  side: const BorderSide(color: _line),
+                  backgroundColor: _surface,
+                  side: BorderSide(color: _line),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(15),
@@ -515,7 +515,7 @@ class _InviteScreenState extends State<_InviteScreen> {
             if (firstName == null) ...[
               Text('Davet kodun', style: _screenTitleStyle(context)),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Antrenörünün WhatsApp\'tan gönderdiği kodu gir.',
                 style: TextStyle(color: _muted, fontSize: 14),
               ),
@@ -529,10 +529,10 @@ class _InviteScreenState extends State<_InviteScreen> {
                   autocorrect: false,
                   enableSuggestions: false,
                   onFieldSubmitted: (_) => _checkCode(),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Davet kodu',
                     hintText: 'ABCD-EFGH-JKMN-PQRS',
-                    fillColor: Colors.white,
+                    fillColor: _surface,
                     prefixIcon: Icon(Icons.vpn_key_outlined),
                   ),
                 ),
@@ -552,7 +552,7 @@ class _InviteScreenState extends State<_InviteScreen> {
                     ? 'Uygulamaya giriş için kullanacağın e-posta ve şifreyi '
                           'belirle.'
                     : '${user.email} hesabını üyeliğine bağlayacağız.',
-                style: const TextStyle(color: _muted, fontSize: 14),
+                style: TextStyle(color: _muted, fontSize: 14),
               ),
               const SizedBox(height: 24),
               if (user == null)
@@ -570,9 +570,9 @@ class _InviteScreenState extends State<_InviteScreen> {
                           enableSuggestions: false,
                           autofillHints: const [AutofillHints.newPassword],
                           textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Şifre (en az 8 karakter)',
-                            fillColor: Colors.white,
+                            fillColor: _surface,
                             prefixIcon: Icon(Icons.lock_outline_rounded),
                           ),
                           validator: (value) => (value ?? '').length < 8
@@ -587,9 +587,9 @@ class _InviteScreenState extends State<_InviteScreen> {
                           enableSuggestions: false,
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => _join(),
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Şifre (tekrar)',
-                            fillColor: Colors.white,
+                            fillColor: _surface,
                             prefixIcon: Icon(Icons.lock_outline_rounded),
                           ),
                           validator: (value) =>
@@ -657,9 +657,9 @@ class _EmailField extends StatelessWidget {
       textInputAction: TextInputAction.next,
       autocorrect: false,
       autofillHints: const [AutofillHints.username, AutofillHints.email],
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
         labelText: 'E-posta',
-        fillColor: Colors.white,
+        fillColor: _surface,
         prefixIcon: Icon(Icons.mail_outline_rounded),
       ),
       validator: (value) => (value?.trim() ?? '').contains('@')
@@ -680,7 +680,7 @@ class _ErrorText extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: Text(
         message,
-        style: const TextStyle(
+        style: TextStyle(
           color: _danger,
           fontSize: 13,
           fontWeight: FontWeight.w600,
@@ -707,18 +707,15 @@ class _PrimaryButton extends StatelessWidget {
       onPressed: busy ? null : onPressed,
       style: FilledButton.styleFrom(
         backgroundColor: _ink,
-        foregroundColor: Colors.white,
+        foregroundColor: _onInk,
         padding: const EdgeInsets.symmetric(vertical: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
       ),
       child: busy
-          ? const SizedBox(
+          ? SizedBox(
               width: 20,
               height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white,
-              ),
+              child: CircularProgressIndicator(strokeWidth: 2, color: _onInk),
             )
           : Text(label),
     );
@@ -759,7 +756,7 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Hesabının e-posta adresine bir sıfırlama bağlantısı göndereceğiz.',
               style: TextStyle(color: _muted, fontSize: 13),
             ),

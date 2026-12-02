@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:gym_app/demo_api.dart';
 import 'package:gym_app/main.dart';
+import 'package:gym_app/trainer_app.dart';
 
 void main() {
   testWidgets('shows trainer dashboard and primary navigation', (
@@ -360,5 +361,66 @@ void main() {
     // Newest card first, compared with the earlier values (72,4 kg / 82 cm).
     expect(find.textContaining('71,9 kg  −0,5'), findsOneWidget);
     expect(find.textContaining('79 cm  −3'), findsOneWidget);
+  });
+
+  testWidgets('switches to dark mode from the profile and keeps state', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final appearance = GymAppearance(mode: AppearanceMode.light);
+    await tester.pumpWidget(
+      GymApp(api: InMemoryGymApi(), appearance: appearance),
+    );
+    await tester.pumpAndSettle();
+
+    Color background() =>
+        tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor ??
+        Theme.of(
+          tester.element(find.byType(Scaffold).first),
+        ).scaffoldBackgroundColor;
+    expect(background(), GymPalette.light.canvas);
+
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Görünüm'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Koyu'));
+    await tester.pumpAndSettle();
+
+    expect(appearance.mode, AppearanceMode.dark);
+    expect(background(), GymPalette.dark.canvas);
+    // Still on the profile tab: switching did not reset the app.
+    expect(find.text('Profil'), findsWidgets);
+    expect(find.text('Çalışma saatleri'), findsOneWidget);
+  });
+
+  test('dark palette keeps text readable', () {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      final hi = la > lb ? la : lb;
+      final lo = la > lb ? lb : la;
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    for (final palette in [GymPalette.light, GymPalette.dark]) {
+      for (final background in [palette.canvas, palette.surface]) {
+        expect(contrast(palette.ink, background), greaterThan(7));
+        expect(contrast(palette.muted, background), greaterThan(4.5));
+        expect(contrast(palette.danger, background), greaterThan(4.5));
+      }
+      expect(contrast(palette.onInk, palette.ink), greaterThan(7));
+      expect(contrast(palette.onAccent, palette.accent), greaterThan(4.5));
+      expect(contrast(palette.accentOnInk, palette.ink), greaterThan(3));
+      for (final tint in [
+        palette.tintGreen,
+        palette.tintBlue,
+        palette.tintOrange,
+      ]) {
+        expect(contrast(palette.ink, tint), greaterThan(7));
+      }
+    }
   });
 }

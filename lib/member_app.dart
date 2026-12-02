@@ -89,7 +89,7 @@ class _MemberAppState extends State<MemberApp> {
   Widget build(BuildContext context) {
     final member = _member;
     if (_loading) {
-      return const Scaffold(
+      return Scaffold(
         body: Center(child: CircularProgressIndicator(color: _ink)),
       );
     }
@@ -205,7 +205,7 @@ class _MemberHome extends StatelessWidget {
         const SizedBox(height: 28),
         Text(
           '$greeting 👋',
-          style: const TextStyle(
+          style: TextStyle(
             color: _muted,
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -217,10 +217,7 @@ class _MemberHome extends StatelessWidget {
           style: _screenTitleStyle(context),
         ),
         const SizedBox(height: 5),
-        Text(
-          _longDate(now),
-          style: const TextStyle(color: _muted, fontSize: 13),
-        ),
+        Text(_longDate(now), style: TextStyle(color: _muted, fontSize: 13)),
         const SizedBox(height: 22),
         _TodayHero(
           title: next == null
@@ -334,7 +331,7 @@ class _MemberPlanPage extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: _surface,
               borderRadius: BorderRadius.circular(19),
             ),
             child: Column(
@@ -344,11 +341,7 @@ class _MemberPlanPage extends StatelessWidget {
                 Text(
                   emptyText,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: _muted,
-                    fontSize: 14,
-                    height: 1.35,
-                  ),
+                  style: TextStyle(color: _muted, fontSize: 14, height: 1.35),
                 ),
               ],
             ),
@@ -370,7 +363,7 @@ class _NotesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasNotes = notes.isNotEmpty;
     return Material(
-      color: hasNotes ? const Color(0xFFF8EADF) : Colors.white,
+      color: hasNotes ? _tintOrange : _surface,
       borderRadius: BorderRadius.circular(17),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -380,17 +373,13 @@ class _NotesCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.health_and_safety_outlined,
-                color: _ink,
-                size: 20,
-              ),
+              Icon(Icons.health_and_safety_outlined, color: _ink, size: 20),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Alerji ve beslenme notlarım',
                       style: TextStyle(
                         color: _ink,
@@ -413,7 +402,7 @@ class _NotesCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.edit_outlined, color: _muted, size: 18),
+              Icon(Icons.edit_outlined, color: _muted, size: 18),
             ],
           ),
         ),
@@ -461,7 +450,7 @@ class _MemberProfile extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: _surface,
             borderRadius: BorderRadius.circular(22),
           ),
           child: Row(
@@ -474,7 +463,7 @@ class _MemberProfile extends StatelessWidget {
                   children: [
                     Text(
                       member.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: _ink,
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -485,7 +474,7 @@ class _MemberProfile extends StatelessWidget {
                       account.email,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: _muted, fontSize: 12),
+                      style: TextStyle(color: _muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -499,6 +488,12 @@ class _MemberProfile extends StatelessWidget {
           title: 'Hedefim',
           detail: member.plan,
         ),
+        _SettingsTile(
+          icon: Icons.palette_outlined,
+          title: 'Görünüm',
+          subtitle: _appearanceLabel(context),
+          onTap: () => _showAppearancePicker(context),
+        ),
         const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: () => _confirmSignOut(context),
@@ -506,8 +501,8 @@ class _MemberProfile extends StatelessWidget {
           label: const Text('Çıkış yap'),
           style: OutlinedButton.styleFrom(
             foregroundColor: _danger,
-            side: const BorderSide(color: _line),
-            backgroundColor: Colors.white,
+            side: BorderSide(color: _line),
+            backgroundColor: _surface,
             padding: const EdgeInsets.symmetric(vertical: 14),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(15),

@@ -1,7 +1,5 @@
 part of 'trainer_app.dart';
 
-const _danger = Color(0xFFB3261E);
-
 const _memberGoals = [
   'Güç kazanımı',
   'Yağ yakımı',
@@ -73,7 +71,7 @@ class _FieldLabel extends StatelessWidget {
       padding: const EdgeInsets.only(top: 14, bottom: 6),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           color: _muted,
           fontSize: 12,
           fontWeight: FontWeight.w700,
@@ -99,8 +97,8 @@ class _AppointmentDetailsSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: _surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: Column(
@@ -113,7 +111,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 15, 12, 12),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Ders detayları',
                     style: TextStyle(
@@ -162,8 +160,8 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                             children: [
                               Text(
                                 appointment.memberName,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: _onInk,
                                   fontSize: 16,
                                   fontWeight: FontWeight.w800,
                                 ),
@@ -171,8 +169,8 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                               const SizedBox(height: 4),
                               Text(
                                 appointment.title,
-                                style: const TextStyle(
-                                  color: Color(0xFFC7D0C8),
+                                style: TextStyle(
+                                  color: _onInk.withValues(alpha: 0.75),
                                   fontSize: 12,
                                 ),
                               ),
@@ -185,13 +183,13 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                             vertical: 7,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.1),
+                            color: _onInk.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
                             appointment.time,
-                            style: const TextStyle(
-                              color: _lime,
+                            style: TextStyle(
+                              color: _accentOnInk,
                               fontSize: 14,
                               fontWeight: FontWeight.w800,
                             ),
@@ -201,7 +199,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 19),
-                  const Text(
+                  Text(
                     'DERS AKIŞI',
                     style: TextStyle(
                       color: _muted,
@@ -240,13 +238,13 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                     width: double.infinity,
                     padding: const EdgeInsets.all(15),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEAF2DE),
+                      color: _tintGreen,
                       borderRadius: BorderRadius.circular(18),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.sticky_note_2_outlined,
                           color: _ink,
                           size: 19,
@@ -256,7 +254,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Antrenör notu',
                                 style: TextStyle(
                                   color: _ink,
@@ -267,7 +265,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                               const SizedBox(height: 5),
                               Text(
                                 appointment.note,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: _ink,
                                   fontSize: 13,
                                   height: 1.4,
@@ -299,7 +297,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                       label: const Text('Dersi sil'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: _danger,
-                        side: const BorderSide(color: _line),
+                        side: BorderSide(color: _line),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 14,
@@ -316,7 +314,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                       onPressed: () => Navigator.of(context).pop(),
                       style: FilledButton.styleFrom(
                         backgroundColor: _ink,
-                        foregroundColor: Colors.white,
+                        foregroundColor: _onInk,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(15),
@@ -390,16 +388,13 @@ class _PickerField extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      label,
-                      style: const TextStyle(color: _muted, fontSize: 12),
-                    ),
+                    Text(label, style: TextStyle(color: _muted, fontSize: 12)),
                     const SizedBox(height: 2),
                     Text(
                       value,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: _ink,
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -546,7 +541,7 @@ class _MeasurementSheetState extends State<_MeasurementSheet> {
               index + 1 < girth.length ? girth[index + 1] : null,
             ),
           if (_showEmptyError)
-            const Text(
+            Text(
               'En az bir alan doldur.',
               style: TextStyle(
                 color: _danger,
@@ -591,7 +586,7 @@ class _RemindersSheet extends StatelessWidget {
           children: [
             const _SheetHandle(),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Hatırlatmalar',
               style: TextStyle(
                 color: _ink,
@@ -601,7 +596,7 @@ class _RemindersSheet extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             if (lessons.isEmpty && members.isEmpty && agenda.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 18),
                 child: Center(
                   child: Text(
@@ -683,7 +678,7 @@ class _ReminderTile extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _ink,
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
@@ -692,12 +687,12 @@ class _ReminderTile extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         detail,
-                        style: const TextStyle(color: _muted, fontSize: 12),
+                        style: TextStyle(color: _muted, fontSize: 12),
                       ),
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded, color: _muted),
+                Icon(Icons.chevron_right_rounded, color: _muted),
               ],
             ),
           ),
@@ -707,11 +702,8 @@ class _ReminderTile extends StatelessWidget {
   }
 }
 
-const _sheetTitleStyle = TextStyle(
-  color: _ink,
-  fontSize: 21,
-  fontWeight: FontWeight.w800,
-);
+TextStyle get _sheetTitleStyle =>
+    TextStyle(color: _ink, fontSize: 21, fontWeight: FontWeight.w800);
 
 /// Shared frame for every form sheet: a fixed header with a close button, a
 /// scrolling body and a submit button that stays above the keyboard. Tapping an
@@ -763,7 +755,7 @@ class _FormSheet extends StatelessWidget {
                           const SizedBox(height: 4),
                           Text(
                             subtitle!,
-                            style: const TextStyle(color: _muted, fontSize: 13),
+                            style: TextStyle(color: _muted, fontSize: 13),
                           ),
                         ],
                       ],
@@ -792,7 +784,7 @@ class _FormSheet extends StatelessWidget {
                 ),
               ),
             ),
-            const Divider(height: 1, color: _line),
+            Divider(height: 1, color: _line),
             SafeArea(
               top: false,
               child: Padding(
@@ -801,7 +793,7 @@ class _FormSheet extends StatelessWidget {
                   onPressed: onSubmit,
                   style: FilledButton.styleFrom(
                     backgroundColor: _ink,
-                    foregroundColor: Colors.white,
+                    foregroundColor: _onInk,
                     padding: const EdgeInsets.symmetric(vertical: 15),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(15),
@@ -1058,15 +1050,15 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
                     'Çalışma saatlerin (${hours.start}–${hours.end}) dışında; '
                         'yine de ekleyebilirsin.',
                 },
-                style: const TextStyle(
-                  color: Color(0xFF9A6A1F),
+                style: TextStyle(
+                  color: _warning,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           if (_slotTaken)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 8, left: 4),
               child: Text(
                 'Bu gün ve saatte başka bir ders var. Farklı bir saat seç.',
@@ -1108,7 +1100,7 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
           if (_member != null) ...[
             const _FieldLabel('Antrenman planı (isteğe bağlı)'),
             if (workoutDays.isEmpty)
-              const Text(
+              Text(
                 'Bu üyenin antrenman planı yok. Profilindeki Antrenman '
                 'sekmesinden hareket ekleyebilirsin.',
                 style: TextStyle(color: _muted, fontSize: 12, height: 1.35),
@@ -1379,9 +1371,9 @@ class _StepperRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final buttonStyle = IconButton.styleFrom(
-      backgroundColor: Colors.white,
+      backgroundColor: _surface,
       foregroundColor: _ink,
-      disabledBackgroundColor: Colors.white.withValues(alpha: 0.5),
+      disabledBackgroundColor: _surface.withValues(alpha: 0.5),
     );
 
     return Container(
@@ -1396,7 +1388,7 @@ class _StepperRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 color: _ink,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
@@ -1414,7 +1406,7 @@ class _StepperRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 color: _ink,
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
@@ -1964,7 +1956,7 @@ class _WorkingDayRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final timeStyle = TextButton.styleFrom(
       foregroundColor: valid ? _ink : _danger,
-      backgroundColor: Colors.white,
+      backgroundColor: _surface,
       visualDensity: VisualDensity.compact,
       textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
     );
@@ -1994,7 +1986,7 @@ class _WorkingDayRow extends StatelessWidget {
               style: timeStyle,
               child: Text(hours.start),
             ),
-            const Text('–', style: TextStyle(color: _muted)),
+            Text('–', style: TextStyle(color: _muted)),
             TextButton(
               onPressed: onPickEnd,
               style: timeStyle,
@@ -2002,13 +1994,13 @@ class _WorkingDayRow extends StatelessWidget {
             ),
             PopupMenuButton<void>(
               tooltip: 'Kopyala',
-              icon: const Icon(Icons.more_vert_rounded, color: _muted),
+              icon: Icon(Icons.more_vert_rounded, color: _muted),
               itemBuilder: (context) => [
                 PopupMenuItem(onTap: onCopy, child: Text(copyLabel)),
               ],
             ),
           ] else
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(right: 4),
               child: Text(
                 'Kapalı',
