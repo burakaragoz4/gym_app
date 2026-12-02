@@ -54,6 +54,7 @@ Member API — every query is scoped to the caller's own member:
 | `GET /v1/me` | Own profile with training plan, active diet plan and measurements |
 | `GET /v1/me/lessons?from=&to=` | Own lessons in the range |
 | `PUT /v1/me/nutrition-notes` | Update own allergy / nutrition notes |
+| `DELETE /v1/me` | Delete own account and all own data (the app then deletes the Firebase login) |
 
 Branding:
 

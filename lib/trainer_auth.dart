@@ -6,10 +6,16 @@ class SignedInAccount {
     required this.email,
     required this.signOut,
     this.inviteBaseUrl,
+    this.deleteAccount,
   });
 
   final String email;
   final VoidCallback signOut;
+
+  /// Deletes the member's account after re-checking [password]; throws a
+  /// [FirebaseAuthException] or [ApiException] on failure. Null where
+  /// deleting is not offered (trainer, demo).
+  final Future<void> Function(String password)? deleteAccount;
 
   /// Base of invite links (`<base>/invite/<code>`); null in demo mode.
   final String? inviteBaseUrl;
@@ -87,17 +93,35 @@ class _SignInGateState extends State<SignInGate> {
         if (user == null) {
           return _SignInScreen(onInvite: () => _openInvite(null));
         }
+        final api = _apiFor(user);
         final account = SignedInAccount(
           email: user.email ?? '',
           signOut: () => auth.signOut(),
           inviteBaseUrl: widget.baseUrl,
+          deleteAccount: (password) async {
+            // Firebase requires a fresh sign-in before deleting a login; it
+            // also confirms that the owner is the one asking.
+            await user.reauthenticateWithCredential(
+              EmailAuthProvider.credential(
+                email: user.email ?? '',
+                password: password,
+              ),
+            );
+            await api.deleteMe();
+            try {
+              await user.delete();
+            } on FirebaseAuthException {
+              // The data is already gone; a leftover login has no access.
+            }
+            await auth.signOut();
+          },
         );
         return ValueListenableBuilder<int>(
           valueListenable: _sessionEpoch,
           builder: (context, epoch, _) => _SessionLoader(
             // A different user or a redeemed invite starts over.
             key: ValueKey('${user.uid}/$epoch'),
-            api: _apiFor(user),
+            api: api,
             account: account,
             onRedeemInvite: () => _openInvite(null),
           ),

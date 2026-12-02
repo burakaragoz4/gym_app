@@ -47,7 +47,7 @@ fn app(state: AppState) -> Router {
         .route("/v1/branding", get(branding::get).put(branding::put))
         .route("/v1/invites/{code}", get(invites::preview))
         .route("/v1/invites/{code}/accept", post(invites::accept))
-        .route("/v1/me", get(me::profile))
+        .route("/v1/me", get(me::profile).delete(me::delete_account))
         .route("/v1/me/lessons", get(me::lessons))
         .route("/v1/me/nutrition-notes", put(me::set_nutrition_notes))
         .route("/v1/members", get(members::list).post(members::create))

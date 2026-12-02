@@ -61,6 +61,9 @@ class _FakeMemberApi implements MemberApi {
   Future<void> setMyNutritionNotes(String notes) async {
     savedNotes = notes;
   }
+
+  @override
+  Future<void> deleteMe() async {}
 }
 
 void main() {
@@ -129,5 +132,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.savedNotes, 'Laktoz hassasiyeti');
     expect(find.text('Laktoz hassasiyeti'), findsOneWidget);
+  });
+
+  testWidgets('member deletes their account after confirming the password', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final passwords = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MemberApp(
+          api: _FakeMemberApi(),
+          account: SignedInAccount(
+            email: 'musab@example.com',
+            signOut: () {},
+            deleteAccount: (password) async => passwords.add(password),
+          ),
+          initialTab: 4,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final delete = find.text('Hesabımı sil');
+    await tester.ensureVisible(delete);
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('geri alınamaz'), findsOneWidget);
+
+    // No password, no deletion.
+    await tester.tap(find.text('Kalıcı olarak sil'));
+    await tester.pumpAndSettle();
+    expect(passwords, isEmpty);
+    expect(find.text('Şifreni gir.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'secret-password');
+    await tester.tap(find.text('Kalıcı olarak sil'));
+    await tester.pumpAndSettle();
+    expect(passwords, ['secret-password']);
+    expect(find.text('Hesabın ve tüm verilerin silindi.'), findsOneWidget);
   });
 }

@@ -642,6 +642,13 @@ class InMemoryGymApi implements GymApi, MemberApi {
   ];
 
   @override
+  Future<void> deleteMe() async {
+    final id = _members.first.id;
+    _members.removeAt(0);
+    _lessons.removeWhere((lesson) => lesson.memberId == id);
+  }
+
+  @override
   Future<void> setMyNutritionNotes(String notes) =>
       setNutritionNotes(_members.first.id, notes);
 

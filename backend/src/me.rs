@@ -61,3 +61,25 @@ pub async fn set_nutrition_notes(
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+/// Deletes the caller's account and everything about them: the member
+/// record and, through the database's cascades, their lessons, plans,
+/// measurements, notes and invites. The app deletes the Firebase login
+/// afterwards. Required by the App Store and KVKK.
+pub async fn delete_account(
+    member: MemberUser,
+    State(state): State<AppState>,
+) -> Result<StatusCode, AppError> {
+    let mut transaction = state.db.begin().await?;
+    sqlx::query("DELETE FROM members WHERE id = $1")
+        .bind(member.member_id)
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query("DELETE FROM accounts WHERE id = $1")
+        .bind(member.account_id)
+        .execute(&mut *transaction)
+        .await?;
+    transaction.commit().await?;
+    tracing::info!("a member deleted their account");
+    Ok(StatusCode::NO_CONTENT)
+}

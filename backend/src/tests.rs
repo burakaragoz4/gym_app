@@ -1072,3 +1072,58 @@ async fn privacy_policy_is_public_and_complete() {
     assert!(html.contains("tbctechstudio@gmail.com"));
     assert!(!html.contains("{{"), "placeholders left in the page");
 }
+
+#[sqlx::test]
+async fn a_member_can_delete_their_account_and_data(db: PgPool) {
+    let app = test_app(db.clone());
+    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let can = sign_up_member(&app, "Can Yılmaz", "user-can").await;
+    for member in [&ayse, &can] {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            &format!("/v1/members/{member}/measurements"),
+            Some(json!({ "measured_on": "2026-12-01", "values": { "weight_kg": 70 } })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&ayse, "2026-12-07T09:00:00Z", 45)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // The trainer cannot use the member endpoint to delete anyone.
+    let (status, _) = call(&app, Method::DELETE, "/v1/me", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, _) = send(&app, Method::DELETE, "/v1/me", None, Some("user-ayse")).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Gone everywhere; the login has no account any more.
+    let (status, _) = send(&app, Method::GET, "/v1/me", None, Some("user-ayse")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (_, session) = send(&app, Method::GET, "/v1/session", None, Some("user-ayse")).await;
+    assert_eq!(session["role"], Value::Null);
+    let (status, _) = call(&app, Method::GET, &format!("/v1/members/{ayse}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    for table in ["lessons", "measurements", "invites"] {
+        let (left,): (i64,) = sqlx::query_as(&format!(
+            "SELECT COUNT(*) FROM {table} WHERE member_id = $1::uuid"
+        ))
+        .bind(&ayse)
+        .fetch_one(&db)
+        .await
+        .expect("count");
+        assert_eq!(left, 0, "{table}");
+    }
+
+    // Other members are untouched.
+    let (_, other) = send(&app, Method::GET, "/v1/me", None, Some("user-can")).await;
+    assert_eq!(other["id"], json!(can));
+    assert_eq!(other["measurements"].as_array().map(Vec::len), Some(1));
+}

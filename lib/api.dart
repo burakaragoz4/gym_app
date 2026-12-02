@@ -458,6 +458,9 @@ abstract class MemberApi {
   Future<List<ApiLesson>> myLessons(DateTime from, DateTime to);
 
   Future<void> setMyNutritionNotes(String notes);
+
+  /// Deletes the caller's account and all their data on the server.
+  Future<void> deleteMe();
 }
 
 /// Returns the current sign-in token; `refresh` forces a new one.
@@ -1013,6 +1016,9 @@ class HttpGymApi implements GymApi, MemberApi {
       for (final item in json) ApiLesson.fromJson(item as Map<String, dynamic>),
     ];
   }
+
+  @override
+  Future<void> deleteMe() => _send('DELETE', '/v1/me');
 
   @override
   Future<void> setMyNutritionNotes(String notes) =>

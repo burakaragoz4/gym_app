@@ -425,6 +425,18 @@ class _MemberProfile extends StatelessWidget {
   final _Member member;
   final SignedInAccount account;
 
+  Future<void> _deleteAccount(BuildContext context) async {
+    final delete = account.deleteAccount;
+    if (delete == null) return;
+    final deleted = await showDialog<bool>(
+      context: context,
+      builder: (context) => _DeleteAccountDialog(delete: delete),
+    );
+    if (deleted == true && context.mounted) {
+      _showSnack(context, 'Hesabın ve tüm verilerin silindi.');
+    }
+  }
+
   Future<void> _confirmSignOut(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -517,6 +529,113 @@ class _MemberProfile extends StatelessWidget {
               borderRadius: BorderRadius.circular(15),
             ),
           ),
+        ),
+        if (account.deleteAccount != null) ...[
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => _deleteAccount(context),
+            style: TextButton.styleFrom(foregroundColor: _danger),
+            child: const Text('Hesabımı sil'),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Explains what deleting removes and asks for the password before doing it.
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog({required this.delete});
+
+  final Future<void> Function(String password) delete;
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _controller = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _delete() async {
+    if (_controller.text.isEmpty) {
+      setState(() => _error = 'Şifreni gir.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.delete(_controller.text);
+      if (mounted) Navigator.of(context).pop(true);
+      return;
+    } on FirebaseAuthException catch (error) {
+      _error = _authErrorMessage(error);
+    } on ApiException catch (error) {
+      _error = error.message;
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Hesabın silinsin mi?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Hesabın ve sana ait tüm veriler (antrenman ve beslenme '
+            'planların, ölçümlerin, derslerin, notların) kalıcı olarak '
+            'silinir. Bu işlem geri alınamaz.',
+            style: TextStyle(color: _ink, fontSize: 14, height: 1.4),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enabled: !_busy,
+            decoration: const InputDecoration(labelText: 'Onay için şifren'),
+          ),
+          if (_error case final error?) ...[
+            const SizedBox(height: 10),
+            Text(
+              error,
+              style: TextStyle(
+                color: _danger,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Vazgeç'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _delete,
+          style: FilledButton.styleFrom(backgroundColor: _danger),
+          child: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Kalıcı olarak sil'),
         ),
       ],
     );

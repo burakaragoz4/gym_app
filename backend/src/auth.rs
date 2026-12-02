@@ -39,7 +39,6 @@ pub struct Trainer {
 /// member whose data the caller may see. There is no way to address another
 /// member through it.
 pub struct MemberUser {
-    #[allow(dead_code)]
     pub account_id: Uuid,
     pub member_id: Uuid,
 }
