@@ -66,5 +66,19 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.tbctechstudio.gym.invite</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>formstudio</string>
+			</array>
+		</dict>
+	</array>
+	<!-- Deep links are handled by the app_links plugin, not by Flutter. -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 </dict>
 </plist>

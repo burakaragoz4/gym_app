@@ -37,6 +37,24 @@ Trainer API — every request needs `Authorization: Bearer <Firebase ID token>` 
 | `POST /v1/lessons` | Create a lesson (`member_id`, `starts_at`, `duration_minutes`, `lesson_type`, optional `note`, `workout_day_id`) |
 | `DELETE /v1/lessons/{id}` | Remove a lesson |
 
+Member invitations and sign-up:
+
+| Method & path | Who | Purpose |
+| --- | --- | --- |
+| `POST /v1/members/{id}/invites` | trainer | New one-time code, valid 7 days; replaces any unused one. Only its SHA-256 digest is stored. |
+| `GET /invite/{code}` | public | Landing page for the shared link; offers `formstudio://invite/{code}` and shows the code |
+| `GET /v1/invites/{code}` | public | First name of the invited member, or 404 |
+| `POST /v1/invites/{code}/accept` | signed-in Firebase user without an account | Creates a `member` account and links it to the member |
+| `GET /v1/session` | any signed-in Firebase user | `{role, member_id}`; `role` is null for logins without an account |
+
+Member API — every query is scoped to the caller's own member:
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /v1/me` | Own profile with training plan, active diet plan and measurements |
+| `GET /v1/me/lessons?from=&to=` | Own lessons in the range |
+| `PUT /v1/me/nutrition-notes` | Update own allergy / nutrition notes |
+
 Errors are returned as `{"error": {"code": "...", "message": "..."}}`. Overlapping approved lessons are rejected by a database constraint with `409 lesson_time_conflict`.
 
 ## Configuration

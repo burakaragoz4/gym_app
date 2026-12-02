@@ -1,9 +1,14 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'demo_api.dart';
 
+part 'member_app.dart';
 part 'trainer_auth.dart';
 part 'trainer_screens.dart';
 part 'trainer_sheets.dart';
@@ -743,6 +748,7 @@ class _Member {
     List<_DietDay>? diet,
     this.nutritionNotes = '',
     this.archivedDietPlans = 0,
+    this.hasAccount = false,
   }) : measurements = measurements ?? [],
        workout = workout ?? [],
        diet = diet ?? [];
@@ -757,6 +763,7 @@ class _Member {
     phone: member.phone,
     nutritionNotes: previous?.nutritionNotes ?? member.nutritionNotes,
     archivedDietPlans: previous?.archivedDietPlans ?? member.archivedDietPlans,
+    hasAccount: member.hasAccount,
     diet:
         previous?.diet ??
         [
@@ -807,6 +814,9 @@ class _Member {
 
   /// How many earlier diet plans are kept as history on the server.
   int archivedDietPlans;
+
+  /// Whether the member has joined the app through an invite.
+  final bool hasAccount;
 
   bool get isPassive => status == 'Pasif';
 }
@@ -1310,6 +1320,9 @@ class _Studio extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<ApiInvite> createInvite(_Member member) =>
+      _api.createInvite(member.id);
+
   Future<void> setNutritionNotes(_Member member, String notes) async {
     await _api.setNutritionNotes(member.id, notes);
     member.nutritionNotes = notes;
@@ -1680,8 +1693,29 @@ class _TrainerAppState extends State<TrainerApp> {
           onPlanLesson: (current) =>
               _addAppointment(day: _dateOnly(DateTime.now()), member: current),
           onSetStatus: _setMemberStatus,
+          onInvite: _sendInvite,
         ),
       ),
+    );
+  }
+
+  /// Creates a one-time invite and opens the share sheet (WhatsApp etc.).
+  Future<void> _sendInvite(_Member member) async {
+    final invite = await _guard(context, () => _studio.createInvite(member));
+    if (invite == null || !mounted) return;
+    final firstName = member.name.split(' ').first;
+    final link = switch (widget.account?.inviteBaseUrl) {
+      final base? => '$base/invite/${invite.code}',
+      null => null,
+    };
+    final text = [
+      'Merhaba $firstName! Form Studio uygulamasına katılmak için davetin:',
+      ?link,
+      'Davet kodu: ${invite.code}',
+      'Davet 7 gün geçerlidir ve tek kullanımlıktır; kimseyle paylaşma.',
+    ].join('\n');
+    await SharePlus.instance.share(
+      ShareParams(text: text, subject: 'Form Studio daveti'),
     );
   }
 

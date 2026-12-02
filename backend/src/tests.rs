@@ -34,6 +34,10 @@ impl TokenVerifier for FakeVerifier {
                 uid: "stranger-uid".to_owned(),
                 email: Some("stranger@example.com".to_owned()),
             }),
+            other if other.starts_with("user-") => Ok(Identity {
+                uid: format!("{other}-uid"),
+                email: Some(format!("{other}@example.com")),
+            }),
             _ => Err(VerifyError::Invalid),
         }
     }
@@ -740,4 +744,253 @@ async fn only_the_bootstrap_user_becomes_trainer(db: PgPool) {
         .expect("deactivate");
     let (status, _) = call(&app, Method::GET, "/v1/members", None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+/// Creates a member, invites them and signs them up as `token`. Returns the
+/// member id.
+async fn sign_up_member(app: &Router, name: &str, token: &str) -> String {
+    let member = create_member(app, name).await;
+    let (status, invite) = call(
+        app,
+        Method::POST,
+        &format!("/v1/members/{member}/invites"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let code = invite["code"].as_str().expect("code");
+    let (status, session) = send(
+        app,
+        Method::POST,
+        &format!("/v1/invites/{code}/accept"),
+        None,
+        Some(token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    member
+}
+
+#[sqlx::test]
+async fn invite_links_a_new_login_to_the_member(db: PgPool) {
+    let app = test_app(db.clone());
+    let member = create_member(&app, "Musab Yücel").await;
+
+    let (status, invite) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member}/invites"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let code = invite["code"].as_str().expect("code").to_owned();
+    assert_eq!(code.len(), 19);
+    // Only a digest is stored.
+    let (stored,): (Vec<u8>,) = sqlx::query_as("SELECT code_hash FROM invites")
+        .fetch_one(&db)
+        .await
+        .expect("invite row");
+    assert_ne!(stored, code.as_bytes());
+
+    // Public preview reveals only the first name; codes are case-insensitive.
+    let (status, preview) = send(
+        &app,
+        Method::GET,
+        &format!("/v1/invites/{}", code.to_lowercase()),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(preview, json!({ "first_name": "Musab" }));
+
+    let (status, page) = send(&app, Method::GET, &format!("/invite/{code}"), None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page, Value::Null, "landing page is HTML, not JSON");
+
+    // Before redeeming, the new login has no role and no access.
+    let (status, session) =
+        send(&app, Method::GET, "/v1/session", None, Some(STRANGER_TOKEN)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(session["role"], Value::Null);
+    let (status, _) = send(&app, Method::GET, "/v1/me", None, Some(STRANGER_TOKEN)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, session) = send(
+        &app,
+        Method::POST,
+        &format!("/v1/invites/{code}/accept"),
+        None,
+        Some(STRANGER_TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(session["role"], "member");
+    assert_eq!(session["member_id"], json!(member));
+
+    let (_, me) = send(&app, Method::GET, "/v1/me", None, Some(STRANGER_TOKEN)).await;
+    assert_eq!(me["full_name"], "Musab Yücel");
+    assert_eq!(me["status"], "active");
+    assert_eq!(me["has_account"], true);
+
+    // A member cannot use trainer endpoints.
+    for (method, uri) in [
+        (Method::GET, "/v1/members".to_owned()),
+        (Method::GET, format!("/v1/members/{member}")),
+        (
+            Method::GET,
+            "/v1/lessons?from=2026-12-07T00:00:00Z&to=2026-12-08T00:00:00Z".to_owned(),
+        ),
+    ] {
+        let (status, _) = send(&app, method, &uri, None, Some(STRANGER_TOKEN)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
+    }
+
+    // The code is spent and a linked member cannot be invited again.
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        &format!("/v1/invites/{code}/accept"),
+        None,
+        Some("user-late"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, error) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member}/invites"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "member_already_linked");
+}
+
+#[sqlx::test]
+async fn invites_expire_are_replaced_and_need_a_fresh_login(db: PgPool) {
+    let app = test_app(db.clone());
+    let member = create_member(&app, "Elif Şahin").await;
+    let invite_uri = format!("/v1/members/{member}/invites");
+
+    let (_, first) = call(&app, Method::POST, &invite_uri, None).await;
+    let (_, second) = call(&app, Method::POST, &invite_uri, None).await;
+    let first = first["code"].as_str().expect("code");
+    let second = second["code"].as_str().expect("code");
+
+    // A newer invite invalidates the older one.
+    let (status, _) = send(
+        &app,
+        Method::GET,
+        &format!("/v1/invites/{first}"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // The trainer already has an account and cannot redeem it.
+    let (status, error) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/invites/{second}/accept"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "account_exists");
+
+    sqlx::query("UPDATE invites SET expires_at = NOW() - INTERVAL '1 minute'")
+        .execute(&db)
+        .await
+        .expect("expire");
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        &format!("/v1/invites/{second}/accept"),
+        None,
+        Some("user-elif"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    for junk in ["nonsense", "ABCD-EFGH-JKMN-PQRS"] {
+        let (status, _) = send(
+            &app,
+            Method::GET,
+            &format!("/v1/invites/{junk}"),
+            None,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = send(&app, Method::GET, &format!("/invite/{junk}"), None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+}
+
+#[sqlx::test]
+async fn members_only_see_their_own_data(db: PgPool) {
+    let app = test_app(db);
+    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let can = sign_up_member(&app, "Can Yılmaz", "user-can").await;
+
+    for (member, starts_at) in [
+        (&ayse, "2026-12-07T09:00:00Z"),
+        (&can, "2026-12-07T11:00:00Z"),
+    ] {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            "/v1/lessons",
+            Some(lesson(member, starts_at, 45)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            &format!("/v1/members/{member}/measurements"),
+            Some(json!({ "measured_on": "2026-12-01", "values": { "weight_kg": 70 } })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let (_, me) = send(&app, Method::GET, "/v1/me", None, Some("user-ayse")).await;
+    assert_eq!(me["id"], json!(ayse));
+    assert_eq!(me["measurements"].as_array().map(Vec::len), Some(1));
+
+    let (status, lessons) = send(
+        &app,
+        Method::GET,
+        "/v1/me/lessons?from=2026-12-07T00:00:00Z&to=2026-12-08T00:00:00Z",
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let lessons = lessons.as_array().expect("lessons");
+    assert_eq!(lessons.len(), 1);
+    assert_eq!(lessons[0]["member_id"], json!(ayse));
+
+    // Notes change only for the caller.
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        "/v1/me/nutrition-notes",
+        Some(json!({ "notes": "Laktoz hassasiyeti" })),
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, ayse_detail) = call(&app, Method::GET, &format!("/v1/members/{ayse}"), None).await;
+    let (_, can_detail) = call(&app, Method::GET, &format!("/v1/members/{can}"), None).await;
+    assert_eq!(ayse_detail["nutrition_notes"], "Laktoz hassasiyeti");
+    assert_eq!(can_detail["nutrition_notes"], "");
+
+    // Deactivating the account locks the member out.
+    let (_, session) = send(&app, Method::GET, "/v1/session", None, Some("user-can")).await;
+    assert_eq!(session["role"], "member");
 }

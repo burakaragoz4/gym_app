@@ -12,7 +12,8 @@ use uuid::Uuid;
 
 use crate::{AppState, auth::Trainer, diet, error::AppError, workouts};
 
-const MEMBER_COLUMNS: &str = "id, full_name, phone, goal, status, nutrition_notes, created_at";
+const MEMBER_COLUMNS: &str = "id, full_name, phone, goal, status, nutrition_notes, \
+     (account_id IS NOT NULL) AS has_account, created_at";
 const MEASUREMENT_FIELDS: [&str; 8] = [
     "weight_kg",
     "height_cm",
@@ -33,6 +34,8 @@ pub struct Member {
     status: String,
     /// Allergies and other notes to keep in mind when planning the diet.
     nutrition_notes: String,
+    /// Whether the member has signed up through an invite.
+    has_account: bool,
     created_at: DateTime<Utc>,
 }
 
@@ -167,17 +170,22 @@ pub async fn detail(
     State(state): State<AppState>,
     Path(member_id): Path<Uuid>,
 ) -> Result<Json<MemberDetail>, AppError> {
+    Ok(Json(load_detail(&state.db, member_id).await?))
+}
+
+/// Everything about one member that the profile screens show.
+pub async fn load_detail(db: &sqlx::PgPool, member_id: Uuid) -> Result<MemberDetail, AppError> {
     let member = sqlx::query_as::<_, Member>(&format!(
         "SELECT {MEMBER_COLUMNS} FROM members WHERE id = $1"
     ))
     .bind(member_id)
-    .fetch_optional(&state.db)
+    .fetch_optional(db)
     .await?
     .ok_or(AppError::NotFound)?;
 
-    let workout_days = workouts::days_of_member(&state.db, member_id).await?;
-    let diet_days = diet::active_days_of_member(&state.db, member_id).await?;
-    let archived_diet_plans = diet::archived_plan_count(&state.db, member_id).await?;
+    let workout_days = workouts::days_of_member(db, member_id).await?;
+    let diet_days = diet::active_days_of_member(db, member_id).await?;
+    let archived_diet_plans = diet::archived_plan_count(db, member_id).await?;
 
     let rows = sqlx::query_as::<_, (Uuid, NaiveDate, String, f64)>(
         "SELECT m.id, m.measured_on, v.field, v.value \
@@ -186,7 +194,7 @@ pub async fn detail(
          ORDER BY m.measured_on DESC, m.created_at DESC, m.id, v.field",
     )
     .bind(member_id)
-    .fetch_all(&state.db)
+    .fetch_all(db)
     .await?;
     let mut measurements: Vec<Measurement> = Vec::new();
     for (id, measured_on, field, value) in rows {
@@ -202,13 +210,13 @@ pub async fn detail(
         }
     }
 
-    Ok(Json(MemberDetail {
+    Ok(MemberDetail {
         member,
         workout_days,
         diet_days,
         archived_diet_plans,
         measurements,
-    }))
+    })
 }
 
 pub async fn add_measurement(

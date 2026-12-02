@@ -628,6 +628,15 @@ class InMemoryGymApi implements GymApi {
   }
 
   @override
+  Future<ApiInvite> createInvite(String memberId) async {
+    _member(memberId);
+    return ApiInvite(
+      code: 'DEMO-0000-0000-0000',
+      expiresAt: DateTime.now().add(const Duration(days: 7)),
+    );
+  }
+
+  @override
   Future<void> deleteLesson(String id) async {
     _lessons.removeWhere((lesson) => lesson.id == id);
   }

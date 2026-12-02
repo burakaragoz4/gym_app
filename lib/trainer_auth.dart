@@ -2,18 +2,79 @@ part of 'trainer_app.dart';
 
 /// The signed-in user as the rest of the app sees it.
 class SignedInAccount {
-  const SignedInAccount({required this.email, required this.signOut});
+  const SignedInAccount({
+    required this.email,
+    required this.signOut,
+    this.inviteBaseUrl,
+  });
 
   final String email;
   final VoidCallback signOut;
+
+  /// Base of invite links (`<base>/invite/<code>`); null in demo mode.
+  final String? inviteBaseUrl;
 }
 
-/// Shows the sign-in screen until a Firebase user is signed in, then the
-/// trainer app talking to [baseUrl] with that user's ID token.
-class SignInGate extends StatelessWidget {
+/// Bumped when the signed-in user's role may have changed (after redeeming
+/// an invite), so [SignInGate] asks the server again.
+final _sessionEpoch = ValueNotifier<int>(0);
+
+/// Shows sign-in until a Firebase user is signed in, then asks the server
+/// who they are and opens the trainer app, the member app, or a screen to
+/// redeem an invite. Also opens invite links (`formstudio://invite/<code>`).
+class SignInGate extends StatefulWidget {
   const SignInGate({super.key, required this.baseUrl});
 
   final String baseUrl;
+
+  @override
+  State<SignInGate> createState() => _SignInGateState();
+}
+
+class _SignInGateState extends State<SignInGate> {
+  final _links = AppLinks();
+  StreamSubscription<Uri>? _linkSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _links.getInitialLink().then((uri) {
+      if (uri != null) _handleLink(uri);
+    });
+    _linkSubscription = _links.uriLinkStream.listen(_handleLink);
+  }
+
+  @override
+  void dispose() {
+    _linkSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _handleLink(Uri uri) {
+    final code = inviteCodeFromUri(uri);
+    if (code == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openInvite(code);
+    });
+  }
+
+  void _openInvite(String? code) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) =>
+            _InviteScreen(baseUrl: widget.baseUrl, initialCode: code),
+      ),
+    );
+  }
+
+  HttpGymApi _apiFor(User user) => HttpGymApi(
+    baseUrl: widget.baseUrl,
+    token: ({bool refresh = false}) async {
+      final token = await user.getIdToken(refresh);
+      if (token == null) throw StateError('no ID token');
+      return token;
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -23,24 +84,155 @@ class SignInGate extends StatelessWidget {
       initialData: auth.currentUser,
       builder: (context, snapshot) {
         final user = snapshot.data;
-        if (user == null) return const _SignInScreen();
-        return TrainerApp(
-          // A different user gets a fresh app state.
-          key: ValueKey(user.uid),
-          api: HttpGymApi(
-            baseUrl: baseUrl,
-            token: ({bool refresh = false}) async {
-              final token = await user.getIdToken(refresh);
-              if (token == null) throw StateError('no ID token');
-              return token;
-            },
-          ),
-          account: SignedInAccount(
-            email: user.email ?? '',
-            signOut: () => auth.signOut(),
+        if (user == null) {
+          return _SignInScreen(onInvite: () => _openInvite(null));
+        }
+        final account = SignedInAccount(
+          email: user.email ?? '',
+          signOut: () => auth.signOut(),
+          inviteBaseUrl: widget.baseUrl,
+        );
+        return ValueListenableBuilder<int>(
+          valueListenable: _sessionEpoch,
+          builder: (context, epoch, _) => _SessionLoader(
+            // A different user or a redeemed invite starts over.
+            key: ValueKey('${user.uid}/$epoch'),
+            api: _apiFor(user),
+            account: account,
+            onRedeemInvite: () => _openInvite(null),
           ),
         );
       },
+    );
+  }
+}
+
+/// The invite code in `formstudio://invite/<code>` or `.../invite/<code>`.
+String? inviteCodeFromUri(Uri uri) {
+  final segments = [
+    if (uri.scheme == 'formstudio') uri.host,
+    ...uri.pathSegments,
+  ].where((segment) => segment.isNotEmpty).toList();
+  final index = segments.indexOf('invite');
+  if (index < 0 || index + 1 >= segments.length) return null;
+  return segments[index + 1];
+}
+
+class _SessionLoader extends StatefulWidget {
+  const _SessionLoader({
+    super.key,
+    required this.api,
+    required this.account,
+    required this.onRedeemInvite,
+  });
+
+  final HttpGymApi api;
+  final SignedInAccount account;
+  final VoidCallback onRedeemInvite;
+
+  @override
+  State<_SessionLoader> createState() => _SessionLoaderState();
+}
+
+class _SessionLoaderState extends State<_SessionLoader> {
+  late Future<ApiSession> _session = widget.api.session();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<ApiSession>(
+      future: _session,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator(color: _ink)),
+          );
+        }
+        if (snapshot.error case final error?) {
+          return _LoadErrorScreen(
+            message: error is ApiException
+                ? error.message
+                : 'Beklenmeyen bir hata oluştu.',
+            onRetry: () => setState(() {
+              _session = widget.api.session();
+            }),
+            onSignOut: widget.account.signOut,
+          );
+        }
+        return switch (snapshot.data!.role) {
+          'trainer' => TrainerApp(api: widget.api, account: widget.account),
+          'member' => MemberApp(api: widget.api, account: widget.account),
+          _ => _NoAccountScreen(
+            email: widget.account.email,
+            onRedeemInvite: widget.onRedeemInvite,
+            onSignOut: widget.account.signOut,
+          ),
+        };
+      },
+    );
+  }
+}
+
+/// A Firebase login that is not linked to any account yet.
+class _NoAccountScreen extends StatelessWidget {
+  const _NoAccountScreen({
+    required this.email,
+    required this.onRedeemInvite,
+    required this.onSignOut,
+  });
+
+  final String email;
+  final VoidCallback onRedeemInvite;
+  final VoidCallback onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.link_off_rounded, color: _muted, size: 44),
+                const SizedBox(height: 16),
+                const Text(
+                  'Hesabın henüz bağlı değil',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _ink,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '$email ile giriş yaptın. Antrenörünün gönderdiği davet '
+                  'koduyla hesabını bağlayabilirsin.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: _muted, fontSize: 14),
+                ),
+                const SizedBox(height: 22),
+                FilledButton.icon(
+                  onPressed: onRedeemInvite,
+                  icon: const Icon(Icons.vpn_key_outlined),
+                  label: const Text('Davet kodunu gir'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _ink,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: onSignOut,
+                  style: TextButton.styleFrom(foregroundColor: _ink),
+                  child: const Text('Çıkış yap'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -54,14 +246,20 @@ String _authErrorMessage(FirebaseAuthException error) => switch (error.code) {
   'invalid-login-credentials' => 'E-posta veya şifre hatalı.',
   'invalid-email' => 'Geçerli bir e-posta adresi gir.',
   'user-disabled' => 'Bu hesap devre dışı bırakılmış.',
+  'email-already-in-use' =>
+    'Bu e-postayla zaten bir hesap var. Giriş yapıp davet kodunu yeniden gir.',
+  'weak-password' => 'Şifre çok zayıf. Daha uzun bir şifre seç.',
   'too-many-requests' =>
     'Çok fazla deneme yapıldı. Birkaç dakika bekleyip tekrar dene.',
   'network-request-failed' => 'İnternet bağlantını kontrol edip tekrar dene.',
-  _ => 'Giriş yapılamadı. Tekrar dene.',
+  _ => 'İşlem tamamlanamadı. Tekrar dene.',
 };
 
 class _SignInScreen extends StatefulWidget {
-  const _SignInScreen();
+  const _SignInScreen({required this.onInvite});
+
+  /// Opens the invite screen for people who were sent a code.
+  final VoidCallback onInvite;
 
   @override
   State<_SignInScreen> createState() => _SignInScreenState();
@@ -132,6 +330,299 @@ class _SignInScreenState extends State<_SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return _AuthScaffold(
+      child: Form(
+        key: _formKey,
+        child: AutofillGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _BrandHeader(),
+              const SizedBox(height: 40),
+              Text('Giriş yap', style: _screenTitleStyle(context)),
+              const SizedBox(height: 6),
+              const Text(
+                'Hesabınla devam et.',
+                style: TextStyle(color: _muted, fontSize: 14),
+              ),
+              const SizedBox(height: 24),
+              _EmailField(controller: _emailController),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _passwordController,
+                obscureText: _obscure,
+                textInputAction: TextInputAction.done,
+                autocorrect: false,
+                enableSuggestions: false,
+                autofillHints: const [AutofillHints.password],
+                onFieldSubmitted: (_) => _signIn(),
+                decoration: InputDecoration(
+                  labelText: 'Şifre',
+                  fillColor: Colors.white,
+                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                  suffixIcon: IconButton(
+                    onPressed: () => setState(() {
+                      _obscure = !_obscure;
+                    }),
+                    tooltip: _obscure ? 'Şifreyi göster' : 'Şifreyi gizle',
+                    icon: Icon(
+                      _obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                  ),
+                ),
+                validator: (value) =>
+                    (value ?? '').isEmpty ? 'Şifreni gir' : null,
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _busy ? null : _resetPassword,
+                  style: TextButton.styleFrom(foregroundColor: _ink),
+                  child: const Text('Şifremi unuttum'),
+                ),
+              ),
+              if (_error case final error?) _ErrorText(error),
+              _PrimaryButton(
+                label: 'Giriş yap',
+                busy: _busy,
+                onPressed: _signIn,
+              ),
+              const SizedBox(height: 28),
+              const Divider(color: _line),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : widget.onInvite,
+                icon: const Icon(Icons.vpn_key_outlined),
+                label: const Text('Davet kodum var'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: _ink,
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(color: _line),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Redeems an invite. Signed out: checks the code, creates a login and links
+/// it. Signed in without an account: links the current login.
+class _InviteScreen extends StatefulWidget {
+  const _InviteScreen({required this.baseUrl, this.initialCode});
+
+  final String baseUrl;
+  final String? initialCode;
+
+  @override
+  State<_InviteScreen> createState() => _InviteScreenState();
+}
+
+class _InviteScreenState extends State<_InviteScreen> {
+  final _codeFormKey = GlobalKey<FormState>();
+  final _accountFormKey = GlobalKey<FormState>();
+  late final _codeController = TextEditingController(text: widget.initialCode);
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _repeatController = TextEditingController();
+
+  /// Set once the code has been checked.
+  String? _firstName;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if ((widget.initialCode ?? '').isNotEmpty) _checkCode();
+  }
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _repeatController.dispose();
+    super.dispose();
+  }
+
+  User? get _user => FirebaseAuth.instance.currentUser;
+
+  Future<void> _run(Future<void> Function() action) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on FirebaseAuthException catch (error) {
+      if (mounted) setState(() => _error = _authErrorMessage(error));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _checkCode() => _run(() async {
+    final name = await previewInvite(
+      baseUrl: widget.baseUrl,
+      code: _codeController.text.trim(),
+    );
+    if (mounted) setState(() => _firstName = name);
+  });
+
+  Future<void> _join() async {
+    if (_user == null && !_accountFormKey.currentState!.validate()) return;
+    await _run(() async {
+      final user =
+          _user ??
+          (await FirebaseAuth.instance.createUserWithEmailAndPassword(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          )).user!;
+      final api = HttpGymApi(
+        baseUrl: widget.baseUrl,
+        token: ({bool refresh = false}) async =>
+            (await user.getIdToken(refresh))!,
+      );
+      await api.acceptInvite(_codeController.text);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      _sessionEpoch.value++;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = _user;
+    final firstName = _firstName;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Davetle katıl')),
+      body: _AuthScaffold(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (firstName == null) ...[
+              Text('Davet kodun', style: _screenTitleStyle(context)),
+              const SizedBox(height: 6),
+              const Text(
+                'Antrenörünün WhatsApp\'tan gönderdiği kodu gir.',
+                style: TextStyle(color: _muted, fontSize: 14),
+              ),
+              const SizedBox(height: 24),
+              Form(
+                key: _codeFormKey,
+                child: TextFormField(
+                  controller: _codeController,
+                  autofocus: (widget.initialCode ?? '').isEmpty,
+                  textCapitalization: TextCapitalization.characters,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onFieldSubmitted: (_) => _checkCode(),
+                  decoration: const InputDecoration(
+                    labelText: 'Davet kodu',
+                    hintText: 'ABCD-EFGH-JKMN-PQRS',
+                    fillColor: Colors.white,
+                    prefixIcon: Icon(Icons.vpn_key_outlined),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_error case final error?) _ErrorText(error),
+              _PrimaryButton(
+                label: 'Devam',
+                busy: _busy,
+                onPressed: _checkCode,
+              ),
+            ] else ...[
+              Text('Merhaba $firstName!', style: _screenTitleStyle(context)),
+              const SizedBox(height: 6),
+              Text(
+                user == null
+                    ? 'Uygulamaya giriş için kullanacağın e-posta ve şifreyi '
+                          'belirle.'
+                    : '${user.email} hesabını üyeliğine bağlayacağız.',
+                style: const TextStyle(color: _muted, fontSize: 14),
+              ),
+              const SizedBox(height: 24),
+              if (user == null)
+                Form(
+                  key: _accountFormKey,
+                  child: AutofillGroup(
+                    child: Column(
+                      children: [
+                        _EmailField(controller: _emailController),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _passwordController,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          autofillHints: const [AutofillHints.newPassword],
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'Şifre (en az 8 karakter)',
+                            fillColor: Colors.white,
+                            prefixIcon: Icon(Icons.lock_outline_rounded),
+                          ),
+                          validator: (value) => (value ?? '').length < 8
+                              ? 'En az 8 karakter olmalı'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _repeatController,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _join(),
+                          decoration: const InputDecoration(
+                            labelText: 'Şifre (tekrar)',
+                            fillColor: Colors.white,
+                            prefixIcon: Icon(Icons.lock_outline_rounded),
+                          ),
+                          validator: (value) =>
+                              value != _passwordController.text
+                              ? 'Şifreler aynı değil'
+                              : null,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              if (_error case final error?) _ErrorText(error),
+              _PrimaryButton(
+                label: user == null ? 'Hesabımı oluştur' : 'Hesabımı bağla',
+                busy: _busy,
+                onPressed: _join,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AuthScaffold extends StatelessWidget {
+  const _AuthScaffold({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
         child: GestureDetector(
@@ -143,120 +634,93 @@ class _SignInScreenState extends State<_SignInScreen> {
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
-                child: Form(
-                  key: _formKey,
-                  child: AutofillGroup(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const _BrandHeader(),
-                        const SizedBox(height: 40),
-                        Text('Giriş yap', style: _screenTitleStyle(context)),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Antrenör hesabınla devam et.',
-                          style: TextStyle(color: _muted, fontSize: 14),
-                        ),
-                        const SizedBox(height: 24),
-                        TextFormField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
-                          autocorrect: false,
-                          autofillHints: const [
-                            AutofillHints.username,
-                            AutofillHints.email,
-                          ],
-                          decoration: const InputDecoration(
-                            labelText: 'E-posta',
-                            fillColor: Colors.white,
-                            prefixIcon: Icon(Icons.mail_outline_rounded),
-                          ),
-                          validator: (value) =>
-                              (value?.trim() ?? '').contains('@')
-                              ? null
-                              : 'Geçerli bir e-posta adresi gir',
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _passwordController,
-                          obscureText: _obscure,
-                          textInputAction: TextInputAction.done,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          autofillHints: const [AutofillHints.password],
-                          onFieldSubmitted: (_) => _signIn(),
-                          decoration: InputDecoration(
-                            labelText: 'Şifre',
-                            fillColor: Colors.white,
-                            prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: IconButton(
-                              onPressed: () => setState(() {
-                                _obscure = !_obscure;
-                              }),
-                              tooltip: _obscure
-                                  ? 'Şifreyi göster'
-                                  : 'Şifreyi gizle',
-                              icon: Icon(
-                                _obscure
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                            ),
-                          ),
-                          validator: (value) =>
-                              (value ?? '').isEmpty ? 'Şifreni gir' : null,
-                        ),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton(
-                            onPressed: _busy ? null : _resetPassword,
-                            style: TextButton.styleFrom(foregroundColor: _ink),
-                            child: const Text('Şifremi unuttum'),
-                          ),
-                        ),
-                        if (_error case final error?)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              error,
-                              style: const TextStyle(
-                                color: _danger,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        FilledButton(
-                          onPressed: _busy ? null : _signIn,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _ink,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                          ),
-                          child: _busy
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text('Giriş yap'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                child: child,
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _EmailField extends StatelessWidget {
+  const _EmailField({required this.controller});
+
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: TextInputType.emailAddress,
+      textInputAction: TextInputAction.next,
+      autocorrect: false,
+      autofillHints: const [AutofillHints.username, AutofillHints.email],
+      decoration: const InputDecoration(
+        labelText: 'E-posta',
+        fillColor: Colors.white,
+        prefixIcon: Icon(Icons.mail_outline_rounded),
+      ),
+      validator: (value) => (value?.trim() ?? '').contains('@')
+          ? null
+          : 'Geçerli bir e-posta adresi gir',
+    );
+  }
+}
+
+class _ErrorText extends StatelessWidget {
+  const _ErrorText(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        message,
+        style: const TextStyle(
+          color: _danger,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _PrimaryButton extends StatelessWidget {
+  const _PrimaryButton({
+    required this.label,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton(
+      onPressed: busy ? null : onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: _ink,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+      ),
+      child: busy
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : Text(label),
     );
   }
 }

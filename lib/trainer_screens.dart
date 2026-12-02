@@ -833,9 +833,13 @@ class _MemberDetailScreen extends StatelessWidget {
     required this.memberId,
     required this.onPlanLesson,
     required this.onSetStatus,
+    required this.onInvite,
   });
 
   final _Studio studio;
+
+  /// Creates an invite for the member and shares it.
+  final ValueChanged<_Member> onInvite;
 
   /// Looked up on every rebuild, because a status change replaces the object.
   final String memberId;
@@ -877,6 +881,11 @@ class _MemberDetailScreen extends StatelessWidget {
                     onTap: () => onSetStatus(member, 'active'),
                     child: const Text('Aktif yap'),
                   ),
+                if (!member.hasAccount && !member.isPassive)
+                  PopupMenuItem(
+                    onTap: () => onInvite(member),
+                    child: const Text('Uygulamaya davet et'),
+                  ),
                 if (!member.isPassive)
                   PopupMenuItem(
                     onTap: () => _confirmPassive(context, member),
@@ -915,9 +924,11 @@ class _MemberDetailScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            member.phone.isEmpty
-                                ? member.plan
-                                : '${member.plan} · ${member.phone}',
+                            [
+                              member.plan,
+                              if (member.phone.isNotEmpty) member.phone,
+                              if (member.hasAccount) 'Uygulamada',
+                            ].join(' · '),
                             style: const TextStyle(color: _muted, fontSize: 12),
                           ),
                         ],
@@ -1104,14 +1115,16 @@ class _MemberOverview extends StatelessWidget {
 class _MeasurementsTab extends StatelessWidget {
   const _MeasurementsTab({
     required this.measurements,
-    required this.onAddMeasurement,
-    required this.onDeleteMeasurement,
+    this.onAddMeasurement,
+    this.onDeleteMeasurement,
   });
 
   /// Newest first.
   final List<_Measurement> measurements;
-  final VoidCallback onAddMeasurement;
-  final ValueChanged<_Measurement> onDeleteMeasurement;
+
+  /// Null hides adding and deleting (the member's read-only view).
+  final VoidCallback? onAddMeasurement;
+  final ValueChanged<_Measurement>? onDeleteMeasurement;
 
   /// The newest value of [key] recorded before [index], i.e. the previous
   /// value to compare with.
@@ -1129,19 +1142,20 @@ class _MeasurementsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        FilledButton.icon(
-          onPressed: onAddMeasurement,
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Ölçüm ekle'),
-          style: FilledButton.styleFrom(
-            backgroundColor: _ink,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
+        if (onAddMeasurement != null)
+          FilledButton.icon(
+            onPressed: onAddMeasurement,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Ölçüm ekle'),
+            style: FilledButton.styleFrom(
+              backgroundColor: _ink,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
             ),
           ),
-        ),
         if (bmi != null) ...[
           const SizedBox(height: 14),
           _InfoStrip(
@@ -1155,17 +1169,21 @@ class _MeasurementsTab extends StatelessWidget {
         const _SectionHeader(title: 'Ölçüm geçmişi'),
         const SizedBox(height: 10),
         if (measurements.isEmpty)
-          const _DetailInfoCard(
+          _DetailInfoCard(
             icon: Icons.monitor_weight_outlined,
             title: 'Henüz ölçüm yok',
-            detail: 'Kilo, boy, çevre ölçüleri veya yağ oranıyla takibe başla.',
+            detail: onAddMeasurement == null
+                ? 'Antrenörün ölçüm ekledikçe burada görünecek.'
+                : 'Kilo, boy, çevre ölçüleri veya yağ oranıyla takibe başla.',
           )
         else
           for (final (index, measurement) in measurements.indexed)
             _MeasurementCard(
               measurement: measurement,
               previous: (key) => _previous(key, index),
-              onDelete: () => onDeleteMeasurement(measurement),
+              onDelete: onDeleteMeasurement == null
+                  ? null
+                  : () => onDeleteMeasurement!(measurement),
             ),
       ],
     );
@@ -1176,14 +1194,14 @@ class _MeasurementCard extends StatelessWidget {
   const _MeasurementCard({
     required this.measurement,
     required this.previous,
-    required this.onDelete,
+    this.onDelete,
   });
 
   final _Measurement measurement;
 
   /// The previous recorded value of a field, for the change label.
   final double? Function(String key) previous;
-  final VoidCallback onDelete;
+  final VoidCallback? onDelete;
 
   static String _change(double difference) {
     if (difference.abs() < 0.05) return '±0';
@@ -1223,12 +1241,13 @@ class _MeasurementCard extends StatelessWidget {
                   ),
                 ),
               ),
-              IconButton(
-                onPressed: onDelete,
-                tooltip: 'Ölçümü sil',
-                icon: const Icon(Icons.close_rounded, size: 20),
-                color: _muted,
-              ),
+              if (onDelete != null)
+                IconButton(
+                  onPressed: onDelete,
+                  tooltip: 'Ölçümü sil',
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  color: _muted,
+                ),
             ],
           ),
           const SizedBox(height: 4),
@@ -1459,7 +1478,12 @@ class _AppointmentCard extends StatelessWidget {
     this.exercises = const [],
     this.onDelete,
     this.dimmed = false,
+    this.label,
   });
+
+  /// Shown before the title, e.g. "Yarın", when lessons of several days
+  /// are listed together.
+  final String? label;
 
   final _Appointment appointment;
   final List<_Exercise> exercises;
@@ -1530,7 +1554,9 @@ class _AppointmentCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        appointment.title,
+                        label == null
+                            ? appointment.title
+                            : '$label · ${appointment.title}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: _muted, fontSize: 12),
@@ -1961,17 +1987,17 @@ class _WorkoutTab extends StatelessWidget {
 class _WorkoutDayCard extends StatelessWidget {
   const _WorkoutDayCard({
     required this.day,
-    required this.onAddExercise,
-    required this.onEditExercise,
-    required this.onRemoveExercise,
-    required this.onRemoveDay,
+    this.onAddExercise,
+    this.onEditExercise,
+    this.onRemoveExercise,
+    this.onRemoveDay,
   });
 
   final _WorkoutDay day;
-  final VoidCallback onAddExercise;
-  final ValueChanged<_Exercise> onEditExercise;
-  final ValueChanged<_Exercise> onRemoveExercise;
-  final VoidCallback onRemoveDay;
+  final VoidCallback? onAddExercise;
+  final ValueChanged<_Exercise>? onEditExercise;
+  final ValueChanged<_Exercise>? onRemoveExercise;
+  final VoidCallback? onRemoveDay;
 
   @override
   Widget build(BuildContext context) {
@@ -2027,19 +2053,22 @@ class _WorkoutDayCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  IconButton(
-                    onPressed: onRemoveDay,
-                    tooltip: 'Günü sil',
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    color: _muted,
-                  ),
+                  if (onRemoveDay != null)
+                    IconButton(
+                      onPressed: onRemoveDay,
+                      tooltip: 'Günü sil',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      color: _muted,
+                    ),
                 ],
               ),
             ),
             for (final exercise in day.exercises) ...[
               const Divider(height: 1, color: _line, indent: 15),
               InkWell(
-                onTap: () => onEditExercise(exercise),
+                onTap: onEditExercise == null
+                    ? null
+                    : () => onEditExercise!(exercise),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(15, 8, 6, 8),
                   child: Row(
@@ -2067,28 +2096,31 @@ class _WorkoutDayCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      IconButton(
-                        onPressed: () => onRemoveExercise(exercise),
-                        tooltip: 'Hareketi sil',
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        color: _muted,
-                      ),
+                      if (onRemoveExercise != null)
+                        IconButton(
+                          onPressed: () => onRemoveExercise!(exercise),
+                          tooltip: 'Hareketi sil',
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          color: _muted,
+                        ),
                     ],
                   ),
                 ),
               ),
             ],
-            const Divider(height: 1, color: _line),
-            TextButton.icon(
-              onPressed: onAddExercise,
-              icon: const Icon(Icons.add_rounded, size: 19),
-              label: const Text('Hareket ekle'),
-              style: TextButton.styleFrom(
-                foregroundColor: _ink,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                shape: const RoundedRectangleBorder(),
+            if (onAddExercise != null) ...[
+              const Divider(height: 1, color: _line),
+              TextButton.icon(
+                onPressed: onAddExercise,
+                icon: const Icon(Icons.add_rounded, size: 19),
+                label: const Text('Hareket ekle'),
+                style: TextButton.styleFrom(
+                  foregroundColor: _ink,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: const RoundedRectangleBorder(),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -2356,17 +2388,17 @@ class _NutritionTab extends StatelessWidget {
 class _DietDayCard extends StatelessWidget {
   const _DietDayCard({
     required this.day,
-    required this.onAddMeal,
-    required this.onEditMeal,
-    required this.onRemoveMeal,
-    required this.onRemoveDay,
+    this.onAddMeal,
+    this.onEditMeal,
+    this.onRemoveMeal,
+    this.onRemoveDay,
   });
 
   final _DietDay day;
-  final VoidCallback onAddMeal;
-  final ValueChanged<_Meal> onEditMeal;
-  final ValueChanged<_Meal> onRemoveMeal;
-  final VoidCallback onRemoveDay;
+  final VoidCallback? onAddMeal;
+  final ValueChanged<_Meal>? onEditMeal;
+  final ValueChanged<_Meal>? onRemoveMeal;
+  final VoidCallback? onRemoveDay;
 
   @override
   Widget build(BuildContext context) {
@@ -2422,19 +2454,20 @@ class _DietDayCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  IconButton(
-                    onPressed: onRemoveDay,
-                    tooltip: 'Günü sil',
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    color: _muted,
-                  ),
+                  if (onRemoveDay != null)
+                    IconButton(
+                      onPressed: onRemoveDay,
+                      tooltip: 'Günü sil',
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      color: _muted,
+                    ),
                 ],
               ),
             ),
             for (final meal in day.meals) ...[
               const Divider(height: 1, color: _line, indent: 15),
               InkWell(
-                onTap: () => onEditMeal(meal),
+                onTap: onEditMeal == null ? null : () => onEditMeal!(meal),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(15, 8, 6, 8),
                   child: Row(
@@ -2476,28 +2509,31 @@ class _DietDayCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      IconButton(
-                        onPressed: () => onRemoveMeal(meal),
-                        tooltip: 'Öğünü sil',
-                        icon: const Icon(Icons.close_rounded, size: 20),
-                        color: _muted,
-                      ),
+                      if (onRemoveMeal != null)
+                        IconButton(
+                          onPressed: () => onRemoveMeal!(meal),
+                          tooltip: 'Öğünü sil',
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                          color: _muted,
+                        ),
                     ],
                   ),
                 ),
               ),
             ],
-            const Divider(height: 1, color: _line),
-            TextButton.icon(
-              onPressed: onAddMeal,
-              icon: const Icon(Icons.add_rounded, size: 19),
-              label: const Text('Öğün ekle'),
-              style: TextButton.styleFrom(
-                foregroundColor: _ink,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                shape: const RoundedRectangleBorder(),
+            if (onAddMeal != null) ...[
+              const Divider(height: 1, color: _line),
+              TextButton.icon(
+                onPressed: onAddMeal,
+                icon: const Icon(Icons.add_rounded, size: 19),
+                label: const Text('Öğün ekle'),
+                style: TextButton.styleFrom(
+                  foregroundColor: _ink,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: const RoundedRectangleBorder(),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),

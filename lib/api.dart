@@ -136,6 +136,7 @@ class ApiMember {
     required this.status,
     this.nutritionNotes = '',
     this.archivedDietPlans = 0,
+    this.hasAccount = false,
     List<ApiWorkoutDay>? workoutDays,
     List<ApiDietDay>? dietDays,
     List<ApiMeasurement>? measurements,
@@ -150,6 +151,7 @@ class ApiMember {
     goal: json['goal'] as String?,
     status: json['status'] as String,
     nutritionNotes: json['nutrition_notes'] as String? ?? '',
+    hasAccount: json['has_account'] as bool? ?? false,
     archivedDietPlans: json['archived_diet_plans'] as int? ?? 0,
     dietDays: [
       for (final item in json['diet_days'] as List<dynamic>? ?? const [])
@@ -179,6 +181,9 @@ class ApiMember {
   /// How many earlier diet plans are kept as history.
   final int archivedDietPlans;
 
+  /// Whether the member has signed up in the app through an invite.
+  final bool hasAccount;
+
   /// Only filled by [GymApi.member]; empty in list results.
   final List<ApiWorkoutDay> workoutDays;
 
@@ -187,6 +192,33 @@ class ApiMember {
 
   /// Newest first. Only filled by [GymApi.member]; empty in list results.
   final List<ApiMeasurement> measurements;
+}
+
+/// Who the signed-in user is.
+class ApiSession {
+  const ApiSession({this.role, this.memberId});
+
+  factory ApiSession.fromJson(Map<String, dynamic> json) => ApiSession(
+    role: json['role'] as String?,
+    memberId: json['member_id'] as String?,
+  );
+
+  /// `trainer`, `member`, or null for a login without an account.
+  final String? role;
+  final String? memberId;
+}
+
+class ApiInvite {
+  const ApiInvite({required this.code, required this.expiresAt});
+
+  factory ApiInvite.fromJson(Map<String, dynamic> json) => ApiInvite(
+    code: json['code'] as String,
+    expiresAt: DateTime.parse(json['expires_at'] as String).toLocal(),
+  );
+
+  /// `ABCD-EFGH-JKMN-PQRS`; shown once, the server keeps only a digest.
+  final String code;
+  final DateTime expiresAt;
 }
 
 class ApiWorkingDay {
@@ -408,13 +440,65 @@ abstract class GymApi {
   });
 
   Future<void> deleteLesson(String id);
+
+  /// A new one-time invite for [memberId]; replaces any unused one.
+  Future<ApiInvite> createInvite(String memberId);
+}
+
+/// What a signed-in member may do; every call is about the caller only.
+abstract class MemberApi {
+  /// The caller's profile with plans and measurements.
+  Future<ApiMember> me();
+
+  /// The caller's lessons starting in `[from, to)`.
+  Future<List<ApiLesson>> myLessons(DateTime from, DateTime to);
+
+  Future<void> setMyNutritionNotes(String notes);
 }
 
 /// Returns the current sign-in token; `refresh` forces a new one.
 typedef TokenSource = Future<String> Function({bool refresh});
 
-/// [GymApi] backed by the Rust backend's `/v1` endpoints.
-class HttpGymApi implements GymApi {
+/// The invited member's first name, or an [ApiException] with code
+/// `not_found` when the code is wrong, used or expired. Needs no sign-in.
+Future<String> previewInvite({
+  required String baseUrl,
+  required String code,
+  http.Client? client,
+}) async {
+  final base = baseUrl.endsWith('/')
+      ? baseUrl.substring(0, baseUrl.length - 1)
+      : baseUrl;
+  final http.Response response;
+  try {
+    response = await (client ?? http.Client())
+        .get(Uri.parse('$base/v1/invites/${Uri.encodeComponent(code)}'))
+        .timeout(HttpGymApi._timeout);
+  } on Exception {
+    throw const ApiException(
+      'network',
+      'Sunucuya ulaşılamadı. Bağlantını kontrol edip tekrar dene.',
+    );
+  }
+  if (response.statusCode == 404) {
+    throw const ApiException(
+      'not_found',
+      'Davet kodu geçersiz, kullanılmış ya da süresi dolmuş.',
+    );
+  }
+  if (response.statusCode != 200) {
+    throw ApiException(
+      'http_${response.statusCode}',
+      'Sunucu hatası (${response.statusCode}).',
+    );
+  }
+  final json =
+      jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  return json['first_name'] as String;
+}
+
+/// [GymApi] and [MemberApi] backed by the Rust backend's `/v1` endpoints.
+class HttpGymApi implements GymApi, MemberApi {
   HttpGymApi({
     required String baseUrl,
     required TokenSource token,
@@ -438,6 +522,8 @@ class HttpGymApi implements GymApi {
     'forbidden': 'Bu hesabın antrenör yetkisi yok.',
     'auth_not_configured': 'Sunucuda giriş ayarları yapılmamış.',
     'validation': 'Girilen bilgiler sunucu tarafından kabul edilmedi.',
+    'member_already_linked': 'Bu üye uygulamaya zaten katılmış.',
+    'account_exists': 'Bu giriş zaten bir hesaba bağlı.',
   };
 
   Future<dynamic> _send(
@@ -842,4 +928,58 @@ class HttpGymApi implements GymApi {
 
   @override
   Future<void> deleteLesson(String id) => _send('DELETE', '/v1/lessons/$id');
+
+  @override
+  Future<ApiInvite> createInvite(String memberId) async => ApiInvite.fromJson(
+    await _send('POST', '/v1/members/$memberId/invites')
+        as Map<String, dynamic>,
+  );
+
+  Future<ApiSession> session() async => ApiSession.fromJson(
+    await _send('GET', '/v1/session') as Map<String, dynamic>,
+  );
+
+  /// Links the signed-in login to the invited member.
+  Future<ApiSession> acceptInvite(String code) async {
+    try {
+      return ApiSession.fromJson(
+        await _send(
+              'POST',
+              '/v1/invites/${Uri.encodeComponent(code.trim())}/accept',
+            )
+            as Map<String, dynamic>,
+      );
+    } on ApiException catch (error) {
+      if (error.code != 'not_found') rethrow;
+      throw const ApiException(
+        'not_found',
+        'Davet kodu geçersiz, kullanılmış ya da süresi dolmuş.',
+      );
+    }
+  }
+
+  @override
+  Future<ApiMember> me() async =>
+      ApiMember.fromJson(await _send('GET', '/v1/me') as Map<String, dynamic>);
+
+  @override
+  Future<List<ApiLesson>> myLessons(DateTime from, DateTime to) async {
+    final json =
+        await _send(
+              'GET',
+              '/v1/me/lessons',
+              query: {
+                'from': from.toUtc().toIso8601String(),
+                'to': to.toUtc().toIso8601String(),
+              },
+            )
+            as List<dynamic>;
+    return [
+      for (final item in json) ApiLesson.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<void> setMyNutritionNotes(String notes) =>
+      _send('PUT', '/v1/me/nutrition-notes', body: {'notes': notes});
 }

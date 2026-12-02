@@ -2,7 +2,9 @@ mod auth;
 mod diet;
 mod error;
 mod firebase;
+mod invites;
 mod lessons;
+mod me;
 mod members;
 mod schedule;
 mod workouts;
@@ -38,7 +40,15 @@ fn app(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/readyz", get(readiness))
+        .route("/invite/{code}", get(invites::landing_page))
+        .route("/v1/session", get(invites::session))
+        .route("/v1/invites/{code}", get(invites::preview))
+        .route("/v1/invites/{code}/accept", post(invites::accept))
+        .route("/v1/me", get(me::profile))
+        .route("/v1/me/lessons", get(me::lessons))
+        .route("/v1/me/nutrition-notes", put(me::set_nutrition_notes))
         .route("/v1/members", get(members::list).post(members::create))
+        .route("/v1/members/{member_id}/invites", post(invites::create))
         .route(
             "/v1/members/{member_id}",
             get(members::detail).put(members::update),

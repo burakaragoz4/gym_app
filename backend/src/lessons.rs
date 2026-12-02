@@ -29,8 +29,43 @@ pub struct Lesson {
 
 #[derive(Deserialize)]
 pub struct Range {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+}
+
+impl Range {
+    pub fn check(&self) -> Result<(), AppError> {
+        if self.to <= self.from || self.to - self.from > Duration::days(MAX_RANGE_DAYS) {
+            return Err(AppError::validation(format!(
+                "to must be after from and at most {MAX_RANGE_DAYS} days later"
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// Lessons starting in `[from, to)`, soonest first; only [member]'s if given.
+pub async fn in_range(
+    db: &sqlx::PgPool,
     from: DateTime<Utc>,
     to: DateTime<Utc>,
+    member: Option<Uuid>,
+) -> Result<Vec<Lesson>, AppError> {
+    Ok(sqlx::query_as::<_, Lesson>(
+        "SELECT l.id, l.member_id, m.full_name AS member_name, l.starts_at, l.ends_at, \
+                l.lesson_type, l.note, l.status, l.workout_day_id, d.title AS workout_day_title \
+         FROM lessons l \
+         JOIN members m ON m.id = l.member_id \
+         LEFT JOIN workout_days d ON d.id = l.workout_day_id \
+         WHERE l.starts_at >= $1 AND l.starts_at < $2 \
+           AND ($3::uuid IS NULL OR l.member_id = $3) \
+         ORDER BY l.starts_at, l.id",
+    )
+    .bind(from)
+    .bind(to)
+    .bind(member)
+    .fetch_all(db)
+    .await?)
 }
 
 #[derive(Deserialize)]
@@ -51,25 +86,8 @@ pub async fn list(
     State(state): State<AppState>,
     Query(range): Query<Range>,
 ) -> Result<Json<Vec<Lesson>>, AppError> {
-    if range.to <= range.from || range.to - range.from > Duration::days(MAX_RANGE_DAYS) {
-        return Err(AppError::validation(format!(
-            "to must be after from and at most {MAX_RANGE_DAYS} days later"
-        )));
-    }
-    let lessons = sqlx::query_as::<_, Lesson>(
-        "SELECT l.id, l.member_id, m.full_name AS member_name, l.starts_at, l.ends_at, \
-                l.lesson_type, l.note, l.status, l.workout_day_id, d.title AS workout_day_title \
-         FROM lessons l \
-         JOIN members m ON m.id = l.member_id \
-         LEFT JOIN workout_days d ON d.id = l.workout_day_id \
-         WHERE l.starts_at >= $1 AND l.starts_at < $2 \
-         ORDER BY l.starts_at, l.id",
-    )
-    .bind(range.from)
-    .bind(range.to)
-    .fetch_all(&state.db)
-    .await?;
-    Ok(Json(lessons))
+    range.check()?;
+    Ok(Json(in_range(&state.db, range.from, range.to, None).await?))
 }
 
 /// Trainer-created lessons are approved immediately. Overlaps are rejected by
