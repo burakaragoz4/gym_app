@@ -90,7 +90,7 @@ class InMemoryGymApi implements GymApi {
     ApiMeasurement weight(double kg, int ago) => ApiMeasurement(
       id: _id('w'),
       measuredOn: daysAgo(ago),
-      values: {'weight_kg': kg},
+      values: {'weight_kg': kg, if (ago > 30) 'waist_cm': 82, 'height_cm': 168},
     );
 
     final ayse = ApiMember(
@@ -298,6 +298,13 @@ class InMemoryGymApi implements GymApi {
       .firstWhere((day) => day.id == id, orElse: () => throw _notFound);
 
   @override
+  Future<void> deleteMeasurement(String id) async {
+    for (final member in _members) {
+      member.measurements.removeWhere((item) => item.id == id);
+    }
+  }
+
+  @override
   Future<ApiDietDay> addDietDay(String memberId, String title) async {
     final day = ApiDietDay(id: _id('n'), title: title, meals: []);
     _member(memberId).dietDays.add(day);
@@ -496,7 +503,9 @@ class InMemoryGymApi implements GymApi {
       measuredOn: measuredOn,
       values: values,
     );
-    _member(memberId).measurements.insert(0, measurement);
+    _member(memberId).measurements
+      ..add(measurement)
+      ..sort((a, b) => b.measuredOn.compareTo(a.measuredOn));
     return measurement;
   }
 

@@ -416,61 +416,146 @@ class _PickerField extends StatelessWidget {
   }
 }
 
-class _AddMeasurementDialog extends StatefulWidget {
-  const _AddMeasurementDialog();
+/// Records a measurement session; every field is optional but at least one
+/// must be filled. Pops a [_Measurement].
+class _MeasurementSheet extends StatefulWidget {
+  const _MeasurementSheet();
 
   @override
-  State<_AddMeasurementDialog> createState() => _AddMeasurementDialogState();
+  State<_MeasurementSheet> createState() => _MeasurementSheetState();
 }
 
-class _AddMeasurementDialogState extends State<_AddMeasurementDialog> {
+class _MeasurementSheetState extends State<_MeasurementSheet> {
   final _formKey = GlobalKey<FormState>();
-  final _controller = TextEditingController();
+  late final _controllers = {
+    for (final field in _measureFields) field.key: TextEditingController(),
+  };
+  DateTime _date = _dateOnly(DateTime.now());
+  bool _showEmptyError = false;
 
   @override
   void dispose() {
-    _controller.dispose();
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
-  double? _parse(String? value) =>
+  static double? _parse(String? value) =>
       double.tryParse((value ?? '').trim().replaceAll(',', '.'));
+
+  Future<void> _pickDate() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final today = _dateOnly(DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: _addDays(today, -365 * 5),
+      lastDate: today,
+    );
+    if (picked == null) return;
+    setState(() {
+      _date = _dateOnly(picked);
+    });
+  }
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    Navigator.of(context).pop(_parse(_controller.text));
+    final values = {
+      for (final field in _measureFields)
+        field.key: ?_parse(_controllers[field.key]!.text),
+    };
+    if (values.isEmpty) {
+      setState(() {
+        _showEmptyError = true;
+      });
+      return;
+    }
+    Navigator.of(context).pop(_Measurement(date: _date, values: values));
+  }
+
+  Widget _field(_MeasureField field, {bool autofocus = false}) {
+    return TextFormField(
+      controller: _controllers[field.key],
+      autofocus: autofocus,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textInputAction: TextInputAction.next,
+      scrollPadding: const EdgeInsets.all(28),
+      onChanged: (_) {
+        if (_showEmptyError) setState(() => _showEmptyError = false);
+      },
+      decoration: InputDecoration(
+        labelText: field.label,
+        suffixText: field.unit,
+      ),
+      validator: (text) {
+        if ((text ?? '').trim().isEmpty) return null;
+        final value = _parse(text);
+        if (value == null) return 'Sayı gir';
+        if (value < field.min || value > field.max) {
+          return '${_formatNumber(field.min)}–${_formatNumber(field.max)}';
+        }
+        return null;
+      },
+    );
+  }
+
+  /// Two fields side by side.
+  Widget _pair(_MeasureField left, _MeasureField? right) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: _field(left, autofocus: left.key == 'weight_kg')),
+          const SizedBox(width: 10),
+          Expanded(child: right == null ? const SizedBox() : _field(right)),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Ölçüm ekle'),
-      content: Form(
-        key: _formKey,
-        child: TextFormField(
-          controller: _controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onFieldSubmitted: (_) => _submit(),
-          decoration: const InputDecoration(
-            labelText: 'Kilo (kg)',
-            hintText: 'Örn. 72,4',
+    final body = _measureFields.sublist(0, 3);
+    final girth = _measureFields.sublist(3);
+
+    return Form(
+      key: _formKey,
+      child: _FormSheet(
+        title: 'Ölçüm ekle',
+        subtitle: 'Yalnızca ölçtüğün alanları doldur.',
+        submitLabel: 'Kaydet',
+        onSubmit: _submit,
+        children: [
+          _PickerField(
+            icon: Icons.event_rounded,
+            label: 'Ölçüm tarihi',
+            value: _relativeDay(_date) == _longDate(_date)
+                ? _longDate(_date)
+                : '${_relativeDay(_date)}, ${_shortDate(_date)}',
+            onTap: _pickDate,
           ),
-          validator: (value) {
-            final kg = _parse(value);
-            if (kg == null) return 'Geçerli bir kilo gir';
-            if (kg < 20 || kg > 300) return 'Kilo 20–300 kg arasında olmalı';
-            return null;
-          },
-        ),
+          const _FieldLabel('Genel'),
+          _pair(body[0], body[1]),
+          _pair(body[2], null),
+          const _FieldLabel('Çevre ölçüleri'),
+          for (var index = 0; index < girth.length; index += 2)
+            _pair(
+              girth[index],
+              index + 1 < girth.length ? girth[index + 1] : null,
+            ),
+          if (_showEmptyError)
+            const Text(
+              'En az bir alan doldur.',
+              style: TextStyle(
+                color: _danger,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Vazgeç'),
-        ),
-        FilledButton(onPressed: _submit, child: const Text('Ekle')),
-      ],
     );
   }
 }

@@ -336,6 +336,8 @@ abstract class GymApi {
     required Map<String, double> values,
   });
 
+  Future<void> deleteMeasurement(String id);
+
   /// Adds a day to the member's active diet plan (created when missing).
   Future<ApiDietDay> addDietDay(String memberId, String title);
 
@@ -606,6 +608,10 @@ class HttpGymApi implements GymApi {
         )
         as Map<String, dynamic>,
   );
+
+  @override
+  Future<void> deleteMeasurement(String id) =>
+      _send('DELETE', '/v1/measurements/$id');
 
   @override
   Future<ApiDietDay> addDietDay(String memberId, String title) async =>

@@ -515,8 +515,6 @@ String _relativeDay(DateTime day) {
   return _longDate(date);
 }
 
-String _formatKg(double kg) => kg.toStringAsFixed(1).replaceAll('.', ',');
-
 /// Lower-cases and strips Turkish diacritics so "ayse" finds "Ayşe" and
 /// "isil" finds "Işıl".
 String _searchKey(String text) {
@@ -580,11 +578,68 @@ typedef _LessonDraft = ({
   _WorkoutDay? workout,
 });
 
-class _Measurement {
-  const _Measurement(this.kg, this.date);
+/// A measurable value: API field name, label and unit, with the range the
+/// form accepts.
+typedef _MeasureField = ({
+  String key,
+  String label,
+  String unit,
+  double min,
+  double max,
+});
 
-  final double kg;
+const List<_MeasureField> _measureFields = [
+  (key: 'weight_kg', label: 'Kilo', unit: 'kg', min: 20, max: 300),
+  (key: 'height_cm', label: 'Boy', unit: 'cm', min: 100, max: 250),
+  (key: 'body_fat_percent', label: 'Yağ oranı', unit: '%', min: 2, max: 70),
+  (key: 'waist_cm', label: 'Bel', unit: 'cm', min: 30, max: 250),
+  (key: 'hip_cm', label: 'Kalça', unit: 'cm', min: 30, max: 250),
+  (key: 'chest_cm', label: 'Göğüs', unit: 'cm', min: 30, max: 250),
+  (key: 'arm_cm', label: 'Kol', unit: 'cm', min: 10, max: 100),
+  (key: 'leg_cm', label: 'Bacak', unit: 'cm', min: 20, max: 150),
+];
+
+/// One measurement session: a date and any subset of [_measureFields].
+class _Measurement {
+  const _Measurement({required this.date, required this.values, this.id = ''});
+
+  factory _Measurement.fromApi(ApiMeasurement measurement) => _Measurement(
+    id: measurement.id,
+    date: _dateOnly(measurement.measuredOn),
+    values: measurement.values,
+  );
+
+  /// Empty until saved.
+  final String id;
   final DateTime date;
+
+  /// Field key (e.g. `weight_kg`) to value.
+  final Map<String, double> values;
+
+  double? get kg => values['weight_kg'];
+}
+
+/// One decimal, Turkish decimal comma, no trailing ",0".
+String _formatNumber(double value) {
+  final text = value.toStringAsFixed(1).replaceAll('.', ',');
+  return text.endsWith(',0') ? text.substring(0, text.length - 2) : text;
+}
+
+/// Body-mass index from the newest weight and height on record, or null.
+/// Shown as a plain number, never as a health category.
+double? _bmiOf(List<_Measurement> measurements) {
+  double? latest(String key) {
+    for (final measurement in measurements) {
+      if (measurement.values[key] case final value?) return value;
+    }
+    return null;
+  }
+
+  final kg = latest('weight_kg');
+  final cm = latest('height_cm');
+  if (kg == null || cm == null) return null;
+  final metres = cm / 100;
+  return kg / (metres * metres);
 }
 
 class _Exercise {
@@ -714,8 +769,7 @@ class _Member {
         previous?.measurements ??
         [
           for (final measurement in member.measurements)
-            if (measurement.values['weight_kg'] case final kg?)
-              _Measurement(kg, measurement.measuredOn),
+            _Measurement.fromApi(measurement),
         ],
     workout:
         previous?.workout ??
@@ -737,7 +791,7 @@ class _Member {
   final String status;
   final String phone;
 
-  /// Weight history, newest first.
+  /// Measurement history, newest date first.
   final List<_Measurement> measurements;
 
   /// The member's own training plan, edited from the profile.
@@ -1168,13 +1222,24 @@ class _Studio extends ChangeNotifier {
     return null;
   }
 
-  Future<void> addMeasurement(_Member member, double kg) async {
+  Future<void> addMeasurement(_Member member, _Measurement draft) async {
     final saved = await _api.addMeasurement(
       member.id,
-      measuredOn: _dateOnly(DateTime.now()),
-      values: {'weight_kg': kg},
+      measuredOn: draft.date,
+      values: draft.values,
     );
-    member.measurements.insert(0, _Measurement(kg, saved.measuredOn));
+    member.measurements
+      ..add(_Measurement.fromApi(saved))
+      ..sort((a, b) => b.date.compareTo(a.date));
+    notifyListeners();
+  }
+
+  Future<void> removeMeasurement(
+    _Member member,
+    _Measurement measurement,
+  ) async {
+    await _api.deleteMeasurement(measurement.id);
+    member.measurements.removeWhere((item) => item.id == measurement.id);
     notifyListeners();
   }
 

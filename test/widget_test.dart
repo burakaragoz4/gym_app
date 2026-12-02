@@ -318,4 +318,47 @@ void main() {
     expect(find.text('Çalışma saatleri kaydedildi.'), findsOneWidget);
     expect(find.textContaining('5 gün'), findsOneWidget);
   });
+
+  testWidgets('records a multi-field measurement and shows changes and BMI', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ayşe Demir'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ölçümler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ölçümler'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Vücut kitle indeksi'), findsOneWidget);
+
+    await tester.tap(find.text('Ölçüm ekle'));
+    await tester.pumpAndSettle();
+    // Empty form is rejected.
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('En az bir alan doldur.'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Kilo'), '71,9');
+    final waist = find.widgetWithText(TextFormField, 'Bel');
+    await tester.ensureVisible(waist);
+    await tester.enterText(waist, '400');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('30–250'), findsOneWidget);
+
+    await tester.enterText(waist, '79');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+
+    // Newest card first, compared with the earlier values (72,4 kg / 82 cm).
+    expect(find.textContaining('71,9 kg  −0,5'), findsOneWidget);
+    expect(find.textContaining('79 cm  −3'), findsOneWidget);
+  });
 }

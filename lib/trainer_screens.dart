@@ -880,12 +880,12 @@ class _MemberDetailScreen extends StatelessWidget {
               ),
             ),
             const TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.center,
+              tabAlignment: TabAlignment.fill,
               labelColor: _ink,
               unselectedLabelColor: _muted,
               indicatorColor: _ink,
               indicatorSize: TabBarIndicatorSize.label,
+                labelPadding: EdgeInsets.zero,
               tabs: [
                 Tab(text: 'Özet'),
                 Tab(text: 'Antrenman'),
@@ -908,6 +908,8 @@ class _MemberDetailScreen extends StatelessWidget {
                   _MeasurementsTab(
                     measurements: member.measurements,
                     onAddMeasurement: () => _addMeasurement(context, member),
+                    onDeleteMeasurement: (measurement) =>
+                        _deleteMeasurement(context, member, measurement),
                   ),
                 ],
               ),
@@ -919,12 +921,30 @@ class _MemberDetailScreen extends StatelessWidget {
   }
 
   Future<void> _addMeasurement(BuildContext context, _Member member) async {
-    final kg = await showDialog<double>(
-      context: context,
-      builder: (context) => const _AddMeasurementDialog(),
+    final draft = await _showFormSheet<_Measurement>(
+      context,
+      const _MeasurementSheet(),
     );
-    if (kg == null || !context.mounted) return;
-    await _guard(context, () => studio.addMeasurement(member, kg));
+    if (draft == null || !context.mounted) return;
+    await _guard(context, () => studio.addMeasurement(member, draft));
+  }
+
+  Future<void> _deleteMeasurement(
+    BuildContext context,
+    _Member member,
+    _Measurement measurement,
+  ) async {
+    final removed = await _guard(context, () async {
+      await studio.removeMeasurement(member, measurement);
+      return true;
+    });
+    if (removed != true || !context.mounted) return;
+    _showSnack(
+      context,
+      '${_shortDate(measurement.date)} ölçümü silindi.',
+      onUndo: () =>
+          _guard(context, () => studio.addMeasurement(member, measurement)),
+    );
   }
 
   Future<void> _confirmPassive(BuildContext context, _Member member) async {
@@ -969,7 +989,10 @@ class _MemberOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final next = upcoming.firstOrNull;
-    final latest = member.measurements.firstOrNull;
+    final latest = member.measurements
+        .where((measurement) => measurement.kg != null)
+        .firstOrNull;
+    final bmi = _bmiOf(member.measurements);
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -1015,7 +1038,8 @@ class _MemberOverview extends StatelessWidget {
           title: 'Son ölçüm',
           detail: latest == null
               ? 'Henüz ölçüm yok'
-              : '${_formatKg(latest.kg)} kg · ${_shortDate(latest.date)}',
+              : '${_formatNumber(latest.kg!)} kg · ${_shortDate(latest.date)}'
+                    '${bmi == null ? '' : ' · VKİ ${_formatNumber(bmi)}'}',
         ),
         if (member.phone.isNotEmpty)
           _DetailInfoCard(
@@ -1032,13 +1056,27 @@ class _MeasurementsTab extends StatelessWidget {
   const _MeasurementsTab({
     required this.measurements,
     required this.onAddMeasurement,
+    required this.onDeleteMeasurement,
   });
 
+  /// Newest first.
   final List<_Measurement> measurements;
   final VoidCallback onAddMeasurement;
+  final ValueChanged<_Measurement> onDeleteMeasurement;
+
+  /// The newest value of [key] recorded before [index], i.e. the previous
+  /// value to compare with.
+  double? _previous(String key, int index) {
+    for (final measurement in measurements.skip(index + 1)) {
+      if (measurement.values[key] case final value?) return value;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final bmi = _bmiOf(measurements);
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -1055,6 +1093,15 @@ class _MeasurementsTab extends StatelessWidget {
             ),
           ),
         ),
+        if (bmi != null) ...[
+          const SizedBox(height: 14),
+          _InfoStrip(
+            icon: Icons.calculate_outlined,
+            text:
+                'Vücut kitle indeksi (son kilo ve boydan): ${_formatNumber(bmi)}. '
+                'Bilgi amaçlıdır, tanı yerine geçmez.',
+          ),
+        ],
         const SizedBox(height: 20),
         const _SectionHeader(title: 'Ölçüm geçmişi'),
         const SizedBox(height: 10),
@@ -1062,25 +1109,123 @@ class _MeasurementsTab extends StatelessWidget {
           const _DetailInfoCard(
             icon: Icons.monitor_weight_outlined,
             title: 'Henüz ölçüm yok',
-            detail: 'İlk kilo ölçümünü ekleyerek takibe başla.',
+            detail: 'Kilo, boy, çevre ölçüleri veya yağ oranıyla takibe başla.',
           )
         else
           for (final (index, measurement) in measurements.indexed)
-            _DetailInfoCard(
-              icon: Icons.monitor_weight_outlined,
-              title: '${_formatKg(measurement.kg)} kg',
-              detail: index + 1 < measurements.length
-                  ? '${_shortDate(measurement.date)} · ${_changeLabel(measurement.kg - measurements[index + 1].kg)}'
-                  : _shortDate(measurement.date),
+            _MeasurementCard(
+              measurement: measurement,
+              previous: (key) => _previous(key, index),
+              onDelete: () => onDeleteMeasurement(measurement),
             ),
       ],
     );
   }
+}
 
-  static String _changeLabel(double difference) {
-    if (difference.abs() < 0.05) return 'değişim yok';
+class _MeasurementCard extends StatelessWidget {
+  const _MeasurementCard({
+    required this.measurement,
+    required this.previous,
+    required this.onDelete,
+  });
+
+  final _Measurement measurement;
+
+  /// The previous recorded value of a field, for the change label.
+  final double? Function(String key) previous;
+  final VoidCallback onDelete;
+
+  static String _change(double difference) {
+    if (difference.abs() < 0.05) return '±0';
     final sign = difference > 0 ? '+' : '−';
-    return '$sign${_formatKg(difference.abs())} kg';
+    return '$sign${_formatNumber(difference.abs())}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fields = [
+      for (final field in _measureFields)
+        if (measurement.values[field.key] case final value?)
+          (field: field, value: value),
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(15, 8, 4, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.event_note_rounded, color: _ink, size: 19),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _longDate(measurement.date),
+                  style: const TextStyle(
+                    color: _ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onDelete,
+                tooltip: 'Ölçümü sil',
+                icon: const Icon(Icons.close_rounded, size: 20),
+                color: _muted,
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (:field, :value) in fields)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _canvas,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${field.label} ',
+                          style: const TextStyle(color: _muted),
+                        ),
+                        TextSpan(
+                          text: '${_formatNumber(value)} ${field.unit}',
+                          style: const TextStyle(
+                            color: _ink,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (previous(field.key) case final before?)
+                          TextSpan(
+                            text: '  ${_change(value - before)}',
+                            style: const TextStyle(color: _muted),
+                          ),
+                      ],
+                    ),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
 
