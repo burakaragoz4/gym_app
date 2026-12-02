@@ -1,29 +1,32 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'api.dart';
 import 'demo_api.dart';
+import 'firebase_options.dart';
 import 'trainer_app.dart';
 
 /// Set at build time with `--dart-define`. Without `API_BASE_URL` the app runs
-/// on built-in sample data that is never saved.
+/// on built-in sample data that is never saved, and without sign-in.
 const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
-const _apiToken = String.fromEnvironment('API_TOKEN');
 
-void main() {
-  runApp(
-    GymApp(
-      api: _apiBaseUrl.isEmpty
-          ? InMemoryGymApi()
-          : HttpGymApi(baseUrl: _apiBaseUrl, token: _apiToken),
-    ),
-  );
+Future<void> main() async {
+  if (_apiBaseUrl.isEmpty) {
+    runApp(GymApp(api: InMemoryGymApi()));
+    return;
+  }
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  runApp(const GymApp());
 }
 
 class GymApp extends StatelessWidget {
-  const GymApp({super.key, required this.api});
+  /// Without [api] the app asks the user to sign in and talks to
+  /// `API_BASE_URL` on their behalf.
+  const GymApp({super.key, this.api});
 
-  final GymApi api;
+  final GymApi? api;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +92,10 @@ class GymApp extends StatelessWidget {
           ),
         ),
       ),
-      home: TrainerApp(api: api),
+      home: switch (api) {
+        final api? => TrainerApp(api: api),
+        null => const SignInGate(baseUrl: _apiBaseUrl),
+      },
     );
   }
 }

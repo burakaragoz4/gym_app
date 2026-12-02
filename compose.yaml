@@ -26,7 +26,8 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:?Set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
-      TRAINER_API_TOKEN: ${TRAINER_API_TOKEN:?Set TRAINER_API_TOKEN in .env}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-gym-app-501fd}
+      BOOTSTRAP_TRAINER_UID: ${BOOTSTRAP_TRAINER_UID:-}
       PORT: "8080"
       RUST_LOG: info
     ports:

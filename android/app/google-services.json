@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "288291986297",
+    "project_id": "gym-app-501fd",
+    "storage_bucket": "gym-app-501fd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:288291986297:android:1c78d5edb460e5aaa9ada8",
+        "android_client_info": {
+          "package_name": "com.tbctechstudio.gym"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDOZ1k3ysdYYTVOaPszSRZ2TJ8I_btXCGY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

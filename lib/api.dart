@@ -410,11 +410,14 @@ abstract class GymApi {
   Future<void> deleteLesson(String id);
 }
 
+/// Returns the current sign-in token; `refresh` forces a new one.
+typedef TokenSource = Future<String> Function({bool refresh});
+
 /// [GymApi] backed by the Rust backend's `/v1` endpoints.
 class HttpGymApi implements GymApi {
   HttpGymApi({
     required String baseUrl,
-    required String token,
+    required TokenSource token,
     http.Client? client,
   }) : _baseUrl = baseUrl.endsWith('/')
            ? baseUrl.substring(0, baseUrl.length - 1)
@@ -425,14 +428,15 @@ class HttpGymApi implements GymApi {
   static const _timeout = Duration(seconds: 15);
 
   final String _baseUrl;
-  final String _token;
+  final TokenSource _token;
   final http.Client _client;
 
   static const _messages = {
     'lesson_time_conflict': 'Bu saatte başka bir ders var.',
     'not_found': 'Kayıt bulunamadı. Listeyi yenileyip tekrar dene.',
-    'unauthorized': 'Sunucu erişim anahtarını kabul etmedi.',
-    'auth_not_configured': 'Sunucuda erişim anahtarı tanımlı değil.',
+    'unauthorized': 'Oturumun geçersiz. Çıkış yapıp tekrar giriş yap.',
+    'forbidden': 'Bu hesabın antrenör yetkisi yok.',
+    'auth_not_configured': 'Sunucuda giriş ayarları yapılmamış.',
     'validation': 'Girilen bilgiler sunucu tarafından kabul edilmedi.',
   };
 
@@ -442,11 +446,36 @@ class HttpGymApi implements GymApi {
     Map<String, String>? query,
     Object? body,
   }) async {
+    try {
+      return await _sendOnce(method, path, query: query, body: body);
+    } on ApiException catch (error) {
+      // An expired token is renewed once; any other failure is final.
+      if (error.code != 'unauthorized') rethrow;
+      return _sendOnce(method, path, query: query, body: body, refresh: true);
+    }
+  }
+
+  Future<dynamic> _sendOnce(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? body,
+    bool refresh = false,
+  }) async {
+    final String token;
+    try {
+      token = await _token(refresh: refresh);
+    } on Exception {
+      throw const ApiException(
+        'unauthorized',
+        'Oturumun yenilenemedi. Çıkış yapıp tekrar giriş yap.',
+      );
+    }
     final http.Response response;
     try {
       final uri = Uri.parse('$_baseUrl$path').replace(queryParameters: query);
       final request = http.Request(method, uri)
-        ..headers['Authorization'] = 'Bearer $_token'
+        ..headers['Authorization'] = 'Bearer $token'
         ..headers['Accept'] = 'application/json';
       if (body != null) {
         request

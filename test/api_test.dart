@@ -16,7 +16,7 @@ void main() {
     late http.Request seen;
     final api = HttpGymApi(
       baseUrl: 'http://example.test:30080/',
-      token: 'secret-token',
+      token: ({bool refresh = false}) async => 'secret-token',
       client: MockClient((request) async {
         seen = request;
         return _json({
@@ -92,7 +92,7 @@ void main() {
     late Map<String, dynamic> sent;
     final api = HttpGymApi(
       baseUrl: 'http://example.test',
-      token: 't',
+      token: ({bool refresh = false}) async => 't',
       client: MockClient((request) async {
         sent = jsonDecode(request.body) as Map<String, dynamic>;
         return _json({
@@ -128,7 +128,7 @@ void main() {
   test('maps API and network failures to ApiException', () async {
     final conflict = HttpGymApi(
       baseUrl: 'http://example.test',
-      token: 't',
+      token: ({bool refresh = false}) async => 't',
       client: MockClient(
         (_) async => _json({
           'error': {'code': 'lesson_time_conflict', 'message': 'conflict'},
@@ -150,7 +150,7 @@ void main() {
 
     final offline = HttpGymApi(
       baseUrl: 'http://example.test',
-      token: 't',
+      token: ({bool refresh = false}) async => 't',
       client: MockClient((_) async => throw http.ClientException('offline')),
     );
     await expectLater(
@@ -159,5 +159,47 @@ void main() {
         isA<ApiException>().having((error) => error.code, 'code', 'network'),
       ),
     );
+  });
+
+  test('renews the token once after a 401', () async {
+    final tokens = <String>[];
+    final api = HttpGymApi(
+      baseUrl: 'http://example.test',
+      token: ({bool refresh = false}) async => refresh ? 'fresh' : 'stale',
+      client: MockClient((request) async {
+        final token = request.headers['Authorization']!;
+        tokens.add(token);
+        return token == 'Bearer fresh'
+            ? _json([])
+            : _json({
+                'error': {'code': 'unauthorized', 'message': 'expired'},
+              }, 401);
+      }),
+    );
+
+    expect(await api.members(), isEmpty);
+    expect(tokens, ['Bearer stale', 'Bearer fresh']);
+  });
+
+  test('does not retry when the account is not allowed', () async {
+    var calls = 0;
+    final api = HttpGymApi(
+      baseUrl: 'http://example.test',
+      token: ({bool refresh = false}) async => 't',
+      client: MockClient((_) async {
+        calls++;
+        return _json({
+          'error': {'code': 'forbidden', 'message': 'no'},
+        }, 403);
+      }),
+    );
+
+    await expectLater(
+      api.members(),
+      throwsA(
+        isA<ApiException>().having((error) => error.code, 'code', 'forbidden'),
+      ),
+    );
+    expect(calls, 1);
   });
 }

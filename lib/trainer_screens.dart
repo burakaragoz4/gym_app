@@ -639,10 +639,40 @@ class _MembersScreenState extends State<_MembersScreen> {
 }
 
 class _ProfileScreen extends StatelessWidget {
-  const _ProfileScreen({required this.studio, required this.onEditHours});
+  const _ProfileScreen({
+    required this.studio,
+    required this.onEditHours,
+    this.account,
+  });
 
   final _Studio studio;
   final VoidCallback onEditHours;
+  final SignedInAccount? account;
+
+  Future<void> _confirmSignOut(
+    BuildContext context,
+    SignedInAccount account,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Çıkış yapılsın mı?'),
+        content: Text('${account.email} hesabından çıkış yapılacak.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: _danger),
+            child: const Text('Çıkış yap'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) account.signOut();
+  }
 
   String get _hoursSummary {
     final hours = studio.workingHours;
@@ -666,15 +696,15 @@ class _ProfileScreen extends StatelessWidget {
             color: Colors.white,
             borderRadius: BorderRadius.circular(22),
           ),
-          child: const Row(
+          child: Row(
             children: [
-              _Avatar(name: 'Antrenör', size: 54, color: _lime),
-              SizedBox(width: 14),
+              const _Avatar(name: 'Antrenör', size: 54, color: _lime),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Antrenör hesabı',
                       style: TextStyle(
                         color: _ink,
@@ -682,10 +712,12 @@ class _ProfileScreen extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
-                      'Form Studio · Giriş henüz bağlı değil',
-                      style: TextStyle(color: _muted, fontSize: 12),
+                      account?.email ?? 'Örnek veri · giriş yok',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -766,6 +798,23 @@ class _ProfileScreen extends StatelessWidget {
           icon: Icons.help_outline_rounded,
           title: 'Yardım ve destek',
         ),
+        if (account case final account?) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => _confirmSignOut(context, account),
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Çıkış yap'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _danger,
+              side: const BorderSide(color: _line),
+              backgroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 18),
         const Center(
           child: Text(
@@ -885,7 +934,7 @@ class _MemberDetailScreen extends StatelessWidget {
               unselectedLabelColor: _muted,
               indicatorColor: _ink,
               indicatorSize: TabBarIndicatorSize.label,
-                labelPadding: EdgeInsets.zero,
+              labelPadding: EdgeInsets.zero,
               tabs: [
                 Tab(text: 'Özet'),
                 Tab(text: 'Antrenman'),

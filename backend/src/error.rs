@@ -11,6 +11,8 @@ use serde_json::json;
 pub enum AppError {
     Validation(String),
     Unauthorized,
+    /// Signed in, but not allowed to use this API.
+    Forbidden,
     /// The server has no trainer credential configured, so nobody can be let in.
     AuthNotConfigured,
     NotFound,
@@ -32,6 +34,11 @@ impl IntoResponse for AppError {
                 StatusCode::UNAUTHORIZED,
                 "unauthorized",
                 "missing or invalid credentials".to_owned(),
+            ),
+            Self::Forbidden => (
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "this account may not use this API".to_owned(),
             ),
             Self::AuthNotConfigured => (
                 StatusCode::SERVICE_UNAVAILABLE,

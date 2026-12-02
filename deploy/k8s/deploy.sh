@@ -37,15 +37,11 @@ EOF
     echo "Generated a private database credential file."
 fi
 
-# Interim trainer credential for the /v1 API (replaced by Firebase later).
+# Optional API settings, e.g. BOOTSTRAP_TRAINER_UID=<Firebase user id> to make
+# that Firebase user the trainer on first sign-in.
 api_secret_file="${secret_dir}/api.env"
 if [ ! -f "$api_secret_file" ]; then
-    (
-        umask 077
-        printf 'TRAINER_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > "$api_secret_file"
-    )
-    chmod 600 "$api_secret_file"
-    echo "Generated a private trainer API token file: $api_secret_file"
+    install -m 600 /dev/null "$api_secret_file"
 fi
 
 kubectl apply -f deploy/k8s/namespace.yaml

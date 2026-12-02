@@ -1,6 +1,7 @@
 mod auth;
 mod diet;
 mod error;
+mod firebase;
 mod lessons;
 mod members;
 mod schedule;
@@ -22,12 +23,11 @@ use tracing_subscriber::EnvFilter;
 #[derive(Clone)]
 struct AppState {
     db: PgPool,
-    /// Interim trainer credential; `None` keeps the whole `/v1` API closed.
-    trainer_token: Option<Arc<str>>,
+    /// Verifies Firebase ID tokens; `None` keeps the whole `/v1` API closed.
+    auth: Option<Arc<dyn firebase::TokenVerifier>>,
+    /// Firebase user that becomes the trainer on first sign-in.
+    bootstrap_trainer_uid: Option<Arc<str>>,
 }
-
-/// Shortest `TRAINER_API_TOKEN` the server accepts.
-const MIN_TRAINER_TOKEN_LENGTH: usize = 32;
 
 #[derive(Serialize)]
 struct HealthResponse {
@@ -127,19 +127,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
-    let trainer_token = match env::var("TRAINER_API_TOKEN") {
-        Ok(token) if token.len() >= MIN_TRAINER_TOKEN_LENGTH => Some(Arc::from(token)),
-        Ok(_) => {
-            return Err(format!(
-                "TRAINER_API_TOKEN must be at least {MIN_TRAINER_TOKEN_LENGTH} characters"
-            )
-            .into());
+    let auth: Option<Arc<dyn firebase::TokenVerifier>> = match env::var("FIREBASE_PROJECT_ID") {
+        Ok(project) if !project.trim().is_empty() => {
+            Some(firebase::FirebaseVerifier::new(project.trim().to_owned()))
         }
-        Err(_) => {
-            tracing::warn!("TRAINER_API_TOKEN is not set; the /v1 API will reject every request");
+        _ => {
+            tracing::warn!("FIREBASE_PROJECT_ID is not set; the /v1 API will reject every request");
             None
         }
     };
+    let bootstrap_trainer_uid = env::var("BOOTSTRAP_TRAINER_UID")
+        .ok()
+        .map(|uid| uid.trim().to_owned())
+        .filter(|uid| !uid.is_empty())
+        .map(Arc::from);
 
     let database_url = env::var("DATABASE_URL")?;
     let db = PgPoolOptions::new()
@@ -155,9 +156,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind(address).await?;
 
     tracing::info!(%address, "gym backend listening");
-    axum::serve(listener, app(AppState { db, trainer_token }))
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(
+        listener,
+        app(AppState {
+            db,
+            auth,
+            bootstrap_trainer_uid,
+        }),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await?;
 
     Ok(())
 }

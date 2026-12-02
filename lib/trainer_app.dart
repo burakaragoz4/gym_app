@@ -1,8 +1,10 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'demo_api.dart';
 
+part 'trainer_auth.dart';
 part 'trainer_screens.dart';
 part 'trainer_sheets.dart';
 
@@ -1379,9 +1381,12 @@ Future<T?> _guard<T>(BuildContext context, Future<T> Function() action) async {
 }
 
 class TrainerApp extends StatefulWidget {
-  const TrainerApp({super.key, required this.api});
+  const TrainerApp({super.key, required this.api, this.account});
 
   final GymApi api;
+
+  /// The signed-in account (email and sign-out); null in demo mode.
+  final SignedInAccount? account;
 
   @override
   State<TrainerApp> createState() => _TrainerAppState();
@@ -1416,7 +1421,11 @@ class _TrainerAppState extends State<TrainerApp> {
           );
         }
         if (_studio.loadError case final error?) {
-          return _LoadErrorScreen(message: error, onRetry: _studio.load);
+          return _LoadErrorScreen(
+            message: error,
+            onRetry: _studio.load,
+            onSignOut: widget.account?.signOut,
+          );
         }
         return _buildShell();
       },
@@ -1462,7 +1471,11 @@ class _TrainerAppState extends State<TrainerApp> {
               onAddMember: _addMember,
               onOpenMember: _openMember,
             ),
-            _ProfileScreen(studio: _studio, onEditHours: _editWorkingHours),
+            _ProfileScreen(
+              studio: _studio,
+              onEditHours: _editWorkingHours,
+              account: widget.account,
+            ),
           ],
         ),
       ),
@@ -1715,10 +1728,15 @@ class _TrainerAppState extends State<TrainerApp> {
 }
 
 class _LoadErrorScreen extends StatelessWidget {
-  const _LoadErrorScreen({required this.message, required this.onRetry});
+  const _LoadErrorScreen({
+    required this.message,
+    required this.onRetry,
+    this.onSignOut,
+  });
 
   final String message;
   final VoidCallback onRetry;
+  final VoidCallback? onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -1756,6 +1774,14 @@ class _LoadErrorScreen extends StatelessWidget {
                     foregroundColor: Colors.white,
                   ),
                 ),
+                if (onSignOut != null) ...[
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: onSignOut,
+                    style: TextButton.styleFrom(foregroundColor: _ink),
+                    child: const Text('Çıkış yap'),
+                  ),
+                ],
               ],
             ),
           ),

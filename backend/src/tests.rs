@@ -9,14 +9,41 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt;
 
-use super::{AppState, app};
+use super::{
+    AppState, app,
+    firebase::{Identity, TokenVerifier, VerifyError},
+};
 
-const TOKEN: &str = "test-trainer-token-0123456789abcdef";
+/// Accepted by [FakeVerifier] as the bootstrap trainer.
+const TOKEN: &str = "trainer-token";
+/// A valid Firebase user that has no account in our database.
+const STRANGER_TOKEN: &str = "stranger-token";
+
+/// Maps fixed strings to identities instead of checking signatures.
+struct FakeVerifier;
+
+#[async_trait::async_trait]
+impl TokenVerifier for FakeVerifier {
+    async fn verify(&self, token: &str) -> Result<Identity, VerifyError> {
+        match token {
+            TOKEN => Ok(Identity {
+                uid: "trainer-uid".to_owned(),
+                email: Some("trainer@example.com".to_owned()),
+            }),
+            STRANGER_TOKEN => Ok(Identity {
+                uid: "stranger-uid".to_owned(),
+                email: Some("stranger@example.com".to_owned()),
+            }),
+            _ => Err(VerifyError::Invalid),
+        }
+    }
+}
 
 fn test_app(db: PgPool) -> Router {
     app(AppState {
         db,
-        trainer_token: Some(Arc::from(TOKEN)),
+        auth: Some(Arc::new(FakeVerifier)),
+        bootstrap_trainer_uid: Some(Arc::from("trainer-uid")),
     })
 }
 
@@ -104,13 +131,13 @@ async fn api_rejects_missing_wrong_and_unconfigured_credentials() {
     let (status, _) = send(&app, Method::GET, "/v1/members", None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    let wrong = "wrong-trainer-token-0123456789abcdef";
-    let (status, _) = send(&app, Method::GET, "/v1/members", None, Some(wrong)).await;
+    let (status, _) = send(&app, Method::GET, "/v1/members", None, Some("forged")).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     let closed = super::app(AppState {
         db,
-        trainer_token: None,
+        auth: None,
+        bootstrap_trainer_uid: None,
     });
     let (status, body) = send(&closed, Method::GET, "/v1/members", None, Some(TOKEN)).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
@@ -675,4 +702,42 @@ async fn agenda_items_are_listed_by_date_and_time(db: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = call(&app, Method::DELETE, &format!("/v1/agenda/{id}"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn only_the_bootstrap_user_becomes_trainer(db: PgPool) {
+    let app = test_app(db.clone());
+
+    // A real Firebase user without an account is refused, and no account is
+    // created for them.
+    let (status, body) = send(&app, Method::GET, "/v1/members", None, Some(STRANGER_TOKEN)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "forbidden");
+
+    // The bootstrap user gets a trainer account on first use, once.
+    for _ in 0..2 {
+        let (status, _) = call(&app, Method::GET, "/v1/members", None).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let accounts: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT firebase_uid, email, role FROM accounts ORDER BY firebase_uid")
+            .fetch_all(&db)
+            .await
+            .expect("accounts");
+    assert_eq!(
+        accounts,
+        [(
+            "trainer-uid".to_owned(),
+            "trainer@example.com".to_owned(),
+            "trainer".to_owned()
+        )]
+    );
+
+    // A deactivated trainer is locked out.
+    sqlx::query("UPDATE accounts SET is_active = FALSE")
+        .execute(&db)
+        .await
+        .expect("deactivate");
+    let (status, _) = call(&app, Method::GET, "/v1/members", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }

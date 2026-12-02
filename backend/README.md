@@ -9,7 +9,7 @@ Open (no credentials):
 - `GET /healthz` — process liveness
 - `GET /readyz` — database connectivity readiness
 
-Trainer API — every request needs `Authorization: Bearer <TRAINER_API_TOKEN>`:
+Trainer API — every request needs `Authorization: Bearer <Firebase ID token>` of a user whose account has the `trainer` role:
 
 | Method & path | Purpose |
 | --- | --- |
@@ -44,10 +44,11 @@ Errors are returned as `{"error": {"code": "...", "message": "..."}}`. Overlappi
 | Variable | Meaning |
 | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string (required) |
-| `TRAINER_API_TOKEN` | Interim trainer credential, at least 32 characters. If unset, every `/v1` request is rejected with `503`. |
+| `FIREBASE_PROJECT_ID` | Firebase project whose ID tokens are accepted. If unset, every `/v1` request is rejected with `503`. |
+| `BOOTSTRAP_TRAINER_UID` | Optional Firebase user id that receives a trainer account on its first request. No other user can become trainer through the API. |
 | `PORT` | Listen port, default `8080` |
 
-The shared trainer token is a stand-in until Firebase Authentication is added; only `src/auth.rs` changes then. Member-facing endpoints do not exist yet.
+Tokens are checked against Google's published signing keys (cached per their `Cache-Control`); see `src/firebase.rs`. Signed-in Firebase users without an account get `403 forbidden`. Member-facing endpoints do not exist yet.
 
 SQLx migrations in `migrations/` are applied on startup.
 
