@@ -1048,3 +1048,27 @@ async fn branding_is_public_to_read_and_trainer_only_to_change(db: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(saved["accent_color"], Value::Null);
 }
+
+#[tokio::test]
+async fn privacy_policy_is_public_and_complete() {
+    let db = PgPoolOptions::new()
+        .connect_lazy("postgres://user:password@localhost/gym")
+        .expect("test database URL should be valid");
+    let response = test_app(db)
+        .oneshot(
+            Request::builder()
+                .uri("/privacy")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let html = String::from_utf8_lossy(&body);
+    assert!(html.contains("Gizlilik Politikası"));
+    assert!(html.contains("tbctechstudio@gmail.com"));
+    assert!(!html.contains("{{"), "placeholders left in the page");
+}

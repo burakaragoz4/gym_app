@@ -41,6 +41,7 @@ fn app(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/readyz", get(readiness))
+        .route("/privacy", get(privacy_policy))
         .route("/invite/{code}", get(invites::landing_page))
         .route("/v1/session", get(invites::session))
         .route("/v1/branding", get(branding::get).put(branding::put))
@@ -106,6 +107,20 @@ fn app(state: AppState) -> Router {
         .route("/v1/lessons", get(lessons::list).post(lessons::create))
         .route("/v1/lessons/{lesson_id}", delete(lessons::delete))
         .with_state(state)
+}
+
+/// Public privacy policy page, linked from the App Store listing.
+async fn privacy_policy() -> impl axum::response::IntoResponse {
+    (
+        [
+            (axum::http::header::CACHE_CONTROL, "public, max-age=3600"),
+            (
+                axum::http::header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; style-src 'unsafe-inline'",
+            ),
+        ],
+        axum::response::Html(include_str!("../static/privacy.html")),
+    )
 }
 
 async fn health() -> Json<HealthResponse> {

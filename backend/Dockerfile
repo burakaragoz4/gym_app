@@ -5,6 +5,7 @@ ENV CARGO_BUILD_JOBS=1
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY migrations ./migrations
+COPY static ./static
 RUN cargo build --release --locked
 
 FROM debian:bookworm-slim
