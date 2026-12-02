@@ -423,4 +423,76 @@ void main() {
       }
     }
   });
+
+  testWidgets('trainer picks a studio color and the app uses it', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final appearance = GymAppearance(mode: AppearanceMode.light);
+    await tester.pumpWidget(
+      GymApp(api: InMemoryGymApi(), appearance: appearance),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Marka rengi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Okyanus'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+
+    expect(appearance.accent, const Color(0xFF1E88E5));
+    expect(find.text('Marka rengi kaydedildi.'), findsOneWidget);
+    final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(
+      Theme.of(
+        tester.element(find.byWidget(bar)),
+      ).navigationBarTheme.indicatorColor,
+      const Color(0xFF1E88E5),
+    );
+  });
+
+  test('every brand color stays readable in both themes', () {
+    double contrast(Color a, Color b) {
+      final la = a.computeLuminance();
+      final lb = b.computeLuminance();
+      final hi = la > lb ? la : lb;
+      final lo = la > lb ? lb : la;
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    for (final hex in [
+      '#7BE0B0',
+      '#7CC4FA',
+      '#FF8A7A',
+      '#FFC857',
+      '#B9A6FF',
+      '#F48FB1',
+      '#1E88E5',
+      '#2E7D32',
+      '#000000',
+      '#FFFFFF',
+    ]) {
+      final accent = colorFromHex(hex)!;
+      expect(colorToHex(accent), hex);
+      for (final base in [GymPalette.light, GymPalette.dark]) {
+        final palette = base.withAccent(accent);
+        expect(
+          contrast(palette.onAccent, palette.accent),
+          greaterThan(4.5),
+          reason: '$hex on accent',
+        );
+        expect(
+          contrast(palette.accentOnInk, palette.ink),
+          greaterThanOrEqualTo(3),
+          reason: '$hex on ink',
+        );
+      }
+    }
+    expect(colorFromHex('nonsense'), isNull);
+  });
 }

@@ -443,6 +443,10 @@ abstract class GymApi {
 
   /// A new one-time invite for [memberId]; replaces any unused one.
   Future<ApiInvite> createInvite(String memberId);
+
+  /// Sets the studio accent color (`#RRGGBB`, null for the default) for
+  /// everyone and returns the saved value.
+  Future<String?> setBranding(String? accentColor);
 }
 
 /// What a signed-in member may do; every call is about the caller only.
@@ -458,6 +462,29 @@ abstract class MemberApi {
 
 /// Returns the current sign-in token; `refresh` forces a new one.
 typedef TokenSource = Future<String> Function({bool refresh});
+
+/// The studio's accent color (`#RRGGBB`, null for the default). `ok` is
+/// false when the server could not be asked, so callers keep what they had.
+/// Needs no sign-in, so the sign-in screen can be branded too.
+Future<({bool ok, String? accent})> fetchBranding({
+  required String baseUrl,
+  http.Client? client,
+}) async {
+  final base = baseUrl.endsWith('/')
+      ? baseUrl.substring(0, baseUrl.length - 1)
+      : baseUrl;
+  try {
+    final response = await (client ?? http.Client())
+        .get(Uri.parse('$base/v1/branding'))
+        .timeout(HttpGymApi._timeout);
+    if (response.statusCode != 200) return (ok: false, accent: null);
+    final json =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return (ok: true, accent: json['accent_color'] as String?);
+  } on Exception {
+    return (ok: false, accent: null);
+  }
+}
 
 /// The invited member's first name, or an [ApiException] with code
 /// `not_found` when the code is wrong, used or expired. Needs no sign-in.
@@ -934,6 +961,14 @@ class HttpGymApi implements GymApi, MemberApi {
     await _send('POST', '/v1/members/$memberId/invites')
         as Map<String, dynamic>,
   );
+
+  @override
+  Future<String?> setBranding(String? accentColor) async {
+    final json =
+        await _send('PUT', '/v1/branding', body: {'accent_color': accentColor})
+            as Map<String, dynamic>;
+    return json['accent_color'] as String?;
+  }
 
   Future<ApiSession> session() async => ApiSession.fromJson(
     await _send('GET', '/v1/session') as Map<String, dynamic>,

@@ -1,4 +1,5 @@
 mod auth;
+mod branding;
 mod diet;
 mod error;
 mod firebase;
@@ -42,6 +43,7 @@ fn app(state: AppState) -> Router {
         .route("/readyz", get(readiness))
         .route("/invite/{code}", get(invites::landing_page))
         .route("/v1/session", get(invites::session))
+        .route("/v1/branding", get(branding::get).put(branding::put))
         .route("/v1/invites/{code}", get(invites::preview))
         .route("/v1/invites/{code}/accept", post(invites::accept))
         .route("/v1/me", get(me::profile))

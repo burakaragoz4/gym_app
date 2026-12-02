@@ -109,8 +109,6 @@ class GymPalette {
   /// This palette with the brand [accent] replaced; foregrounds on it follow
   /// its lightness so text stays readable.
   GymPalette withAccent(Color accent) {
-    final darkAccent =
-        ThemeData.estimateBrightnessForColor(accent) == Brightness.dark;
     return GymPalette(
       brightness: brightness,
       ink: ink,
@@ -120,10 +118,13 @@ class GymPalette {
       surface: surface,
       line: line,
       accent: accent,
-      onAccent: darkAccent ? const Color(0xFFFFFFFF) : const Color(0xFF18231D),
-      accentOnInk: brightness == Brightness.light
-          ? accent
-          : Color.lerp(accent, const Color(0xFF000000), 0.55)!,
+      onAccent: _bestTextOn(accent),
+      accentOnInk: _readableOn(
+        brightness == Brightness.light
+            ? accent
+            : Color.lerp(accent, const Color(0xFF000000), 0.55)!,
+        ink,
+      ),
       hero: hero,
       danger: danger,
       warning: warning,
@@ -444,6 +445,173 @@ class _SettingsTile extends StatelessWidget {
             style: TextStyle(color: _muted, fontSize: 12),
           ),
           trailing: Icon(Icons.chevron_right_rounded, color: _muted),
+        ),
+      ),
+    );
+  }
+}
+
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
+}
+
+/// [color] nudged toward white or black until it reads on [background]
+/// (3:1, enough for icons and bold text).
+Color _readableOn(Color color, Color background) {
+  final target = background.computeLuminance() > 0.5
+      ? const Color(0xFF000000)
+      : const Color(0xFFFFFFFF);
+  var result = color;
+  for (var step = 1; step <= 10 && _contrast(result, background) < 3; step++) {
+    result = Color.lerp(color, target, step / 10)!;
+  }
+  return result;
+}
+
+/// White or near-black, whichever reads better on [background].
+Color _bestTextOn(Color background) {
+  const light = Color(0xFFFFFFFF);
+  const dark = Color(0xFF18231D);
+  final best = _contrast(light, background) > _contrast(dark, background)
+      ? light
+      : dark;
+  if (_contrast(best, background) >= 4.5) return best;
+  // Mid tones: pure black gains the last bit of contrast that ink lacks.
+  const black = Color(0xFF000000);
+  return _contrast(black, background) > _contrast(light, background)
+      ? black
+      : light;
+}
+
+/// `#RRGGBB` to a color, or null when malformed.
+Color? colorFromHex(String? value) {
+  final hex = value?.trim().replaceFirst('#', '');
+  if (hex == null || hex.length != 6) return null;
+  final parsed = int.tryParse(hex, radix: 16);
+  return parsed == null ? null : Color(0xFF000000 | parsed);
+}
+
+String colorToHex(Color color) =>
+    '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+/// Brand colors the trainer can pick from; null is the default lime.
+const List<(String, Color?)> _brandPresets = [
+  ('Limon', null),
+  ('Nane', Color(0xFF7BE0B0)),
+  ('Gökyüzü', Color(0xFF7CC4FA)),
+  ('Mercan', Color(0xFFFF8A7A)),
+  ('Kehribar', Color(0xFFFFC857)),
+  ('Lavanta', Color(0xFFB9A6FF)),
+  ('Pembe', Color(0xFFF48FB1)),
+  ('Okyanus', Color(0xFF1E88E5)),
+  ('Orman', Color(0xFF2E7D32)),
+];
+
+/// Lets the trainer choose the studio color; pops the chosen preset's color
+/// wrapped in a record (so "default" is distinguishable from "cancel").
+class _BrandColorSheet extends StatefulWidget {
+  const _BrandColorSheet({required this.current});
+
+  final Color? current;
+
+  @override
+  State<_BrandColorSheet> createState() => _BrandColorSheetState();
+}
+
+class _BrandColorSheetState extends State<_BrandColorSheet> {
+  late Color? _selected = widget.current;
+
+  @override
+  Widget build(BuildContext context) {
+    return _FormSheet(
+      title: 'Marka rengi',
+      subtitle: 'Seçtiğin renk senin ve tüm üyelerin uygulamasında kullanılır.',
+      submitLabel: 'Kaydet',
+      onSubmit: () => Navigator.of(context).pop((color: _selected)),
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 14,
+          children: [
+            for (final (name, color) in _brandPresets)
+              _Swatch(
+                name: name,
+                color: color ?? GymPalette.light.accent,
+                selected: _selected?.toARGB32() == color?.toARGB32(),
+                onTap: () => setState(() => _selected = color),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        _InfoStrip(
+          icon: Icons.contrast_rounded,
+          text:
+              'Yazılar okunur kalsın diye renk üstündeki yazı ve ikonlar '
+              'otomatik olarak açık ya da koyu seçilir.',
+        ),
+      ],
+    );
+  }
+}
+
+class _Swatch extends StatelessWidget {
+  const _Swatch({
+    required this.name,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String name;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final onColor = _bestTextOn(color);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: name,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox(
+          width: 72,
+          child: Column(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: selected ? _ink : _line,
+                    width: selected ? 3 : 1,
+                  ),
+                ),
+                child: selected
+                    ? Icon(Icons.check_rounded, color: onColor)
+                    : null,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _ink,
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

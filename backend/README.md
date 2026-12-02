@@ -55,6 +55,13 @@ Member API — every query is scoped to the caller's own member:
 | `GET /v1/me/lessons?from=&to=` | Own lessons in the range |
 | `PUT /v1/me/nutrition-notes` | Update own allergy / nutrition notes |
 
+Branding:
+
+| Method & path | Who | Purpose |
+| --- | --- | --- |
+| `GET /v1/branding` | public | `{accent_color}` as `#RRGGBB` or null for the default |
+| `PUT /v1/branding` | trainer | Set or reset (`null`) the accent color |
+
 Errors are returned as `{"error": {"code": "...", "message": "..."}}`. Overlapping approved lessons are rejected by a database constraint with `409 lesson_time_conflict`.
 
 ## Configuration

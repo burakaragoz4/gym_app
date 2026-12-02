@@ -645,6 +645,22 @@ class _ProfileScreen extends StatelessWidget {
   final VoidCallback onEditHours;
   final SignedInAccount? account;
 
+  Future<void> _editBrandColor(BuildContext context) async {
+    final appearance = AppearanceScope.maybeOf(context);
+    final choice = await _showFormSheet<({Color? color})>(
+      context,
+      _BrandColorSheet(current: appearance?.accent),
+    );
+    if (choice == null || !context.mounted) return;
+    final saved = await _guard(
+      context,
+      () async => (color: await studio.setBrandColor(choice.color)),
+    );
+    if (saved == null || !context.mounted) return;
+    appearance?.accent = saved.color;
+    _showSnack(context, 'Marka rengi kaydedildi.');
+  }
+
   Future<void> _confirmSignOut(
     BuildContext context,
     SignedInAccount account,
@@ -794,6 +810,12 @@ class _ProfileScreen extends StatelessWidget {
           title: 'Görünüm',
           subtitle: _appearanceLabel(context),
           onTap: () => _showAppearancePicker(context),
+        ),
+        _SettingsTile(
+          icon: Icons.color_lens_outlined,
+          title: 'Marka rengi',
+          subtitle: 'Tüm üyelerin uygulamasında kullanılır',
+          onTap: () => _editBrandColor(context),
         ),
         if (account != null) const _AppLockTile(),
         const _ProfileMenuTile(

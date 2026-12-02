@@ -994,3 +994,57 @@ async fn members_only_see_their_own_data(db: PgPool) {
     let (_, session) = send(&app, Method::GET, "/v1/session", None, Some("user-can")).await;
     assert_eq!(session["role"], "member");
 }
+
+#[sqlx::test]
+async fn branding_is_public_to_read_and_trainer_only_to_change(db: PgPool) {
+    let app = test_app(db);
+
+    let (status, branding) = send(&app, Method::GET, "/v1/branding", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(branding, json!({ "accent_color": null }));
+
+    let (status, saved) = call(
+        &app,
+        Method::PUT,
+        "/v1/branding",
+        Some(json!({ "accent_color": "#7cc4fa" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved["accent_color"], "#7CC4FA");
+    let (_, branding) = send(&app, Method::GET, "/v1/branding", None, None).await;
+    assert_eq!(branding["accent_color"], "#7CC4FA");
+
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        "/v1/branding",
+        Some(json!({ "accent_color": "javascript:alert(1)" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Members and strangers cannot change it.
+    sign_up_member(&app, "Musab Yücel", "user-musab").await;
+    for token in ["user-musab", STRANGER_TOKEN] {
+        let (status, _) = send(
+            &app,
+            Method::PUT,
+            "/v1/branding",
+            Some(json!({ "accent_color": null })),
+            Some(token),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{token}");
+    }
+
+    let (status, saved) = call(
+        &app,
+        Method::PUT,
+        "/v1/branding",
+        Some(json!({ "accent_color": null })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved["accent_color"], Value::Null);
+}

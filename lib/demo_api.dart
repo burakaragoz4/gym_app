@@ -628,6 +628,9 @@ class InMemoryGymApi implements GymApi {
   }
 
   @override
+  Future<String?> setBranding(String? accentColor) async => accentColor;
+
+  @override
   Future<ApiInvite> createInvite(String memberId) async {
     _member(memberId);
     return ApiInvite(

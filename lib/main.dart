@@ -15,6 +15,7 @@ const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
 const _appearanceKey = 'appearance_mode';
 const _appLockKey = 'app_lock_enabled';
+const _accentKey = 'brand_accent';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,11 +25,26 @@ Future<void> main() async {
       (mode) => mode.name == prefs.getString(_appearanceKey),
       orElse: () => AppearanceMode.system,
     ),
+    // The last known studio color, so the app opens in it even offline.
+    accent: colorFromHex(prefs.getString(_accentKey)),
   );
-  appearance.addListener(
-    () => prefs.setString(_appearanceKey, appearance.mode.name),
-  );
+  appearance.addListener(() {
+    prefs.setString(_appearanceKey, appearance.mode.name);
+    final accent = appearance.accent;
+    accent == null
+        ? prefs.remove(_accentKey)
+        : prefs.setString(_accentKey, colorToHex(accent));
+  });
   final demo = _apiBaseUrl.isEmpty;
+  if (!demo) {
+    // Not awaited: a slow network must not delay start-up. A failed fetch
+    // keeps the cached color.
+    fetchBranding(baseUrl: _apiBaseUrl).then((result) {
+      if (result case (ok: true, :final accent)) {
+        appearance.accent = colorFromHex(accent);
+      }
+    });
+  }
   if (!demo) {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,

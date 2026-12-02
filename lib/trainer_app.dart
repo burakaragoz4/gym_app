@@ -323,9 +323,7 @@ class _Avatar extends StatelessWidget {
       child: Text(
         initials,
         style: TextStyle(
-          color: ThemeData.estimateBrightnessForColor(color) == Brightness.dark
-              ? const Color(0xFFFFFFFF)
-              : const Color(0xFF18231D),
+          color: _bestTextOn(color),
           fontSize: size * 0.31,
           fontWeight: FontWeight.w800,
         ),
@@ -1318,6 +1316,11 @@ class _Studio extends ChangeNotifier {
 
   Future<ApiInvite> createInvite(_Member member) =>
       _api.createInvite(member.id);
+
+  /// Saves the studio color for everyone; returns the saved value.
+  Future<Color?> setBrandColor(Color? color) async => colorFromHex(
+    await _api.setBranding(color == null ? null : colorToHex(color)),
+  );
 
   Future<void> setNutritionNotes(_Member member, String notes) async {
     await _api.setNutritionNotes(member.id, notes);

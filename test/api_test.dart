@@ -202,4 +202,24 @@ void main() {
     );
     expect(calls, 1);
   });
+
+  test('branding fetch tells failures apart from the default color', () async {
+    final ok = await fetchBranding(
+      baseUrl: 'http://example.test',
+      client: MockClient((_) async => _json({'accent_color': '#7CC4FA'})),
+    );
+    expect(ok, (ok: true, accent: '#7CC4FA'));
+
+    final reset = await fetchBranding(
+      baseUrl: 'http://example.test',
+      client: MockClient((_) async => _json({'accent_color': null})),
+    );
+    expect(reset, (ok: true, accent: null));
+
+    final offline = await fetchBranding(
+      baseUrl: 'http://example.test',
+      client: MockClient((_) async => throw http.ClientException('offline')),
+    );
+    expect(offline.ok, isFalse);
+  });
 }
