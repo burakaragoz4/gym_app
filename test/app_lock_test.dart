@@ -81,16 +81,32 @@ void main() {
       expect(lock.locked, isFalse);
     });
 
-    test('nothing is locked while signed out', () {
-      var signedIn = false;
-      final lock = AppLock(
-        auth: auth,
-        enabled: true,
-        isSignedIn: () => signedIn,
-      );
+    test('locks once a restored session arrives after start', () {
+      // Firebase reports the saved session a moment after start.
+      final lock = AppLock(auth: auth, enabled: true, signedIn: false);
+      var notified = 0;
+      lock.addListener(() => notified++);
       expect(lock.locked, isFalse);
-      signedIn = true;
+
+      lock.signedInChanged(true);
       expect(lock.locked, isTrue);
+      expect(notified, 1, reason: 'the gate must rebuild to show the lock');
+    });
+
+    test('a fresh password sign-in does not ask again', () {
+      final lock = AppLock(auth: auth, enabled: true, signedIn: false);
+      lock.signedInChanged(false);
+      // Still signed out: start-up shows the sign-in screen.
+      expect(lock.locked, isFalse);
+      lock.signedInChanged(true);
+      expect(lock.locked, isFalse);
+    });
+
+    test('signing out and back in with the password unlocks', () async {
+      final lock = make(enabled: true);
+      lock.signedInChanged(false);
+      lock.signedInChanged(true);
+      expect(lock.locked, isFalse);
     });
   });
 

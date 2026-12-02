@@ -38,8 +38,15 @@ Future<void> main() async {
     auth: LocalDeviceAuth(),
     enabled: prefs.getBool(_appLockKey) ?? false,
     onEnabledChanged: (enabled) => prefs.setBool(_appLockKey, enabled),
-    isSignedIn: demo ? null : () => FirebaseAuth.instance.currentUser != null,
+    // Firebase reports a restored session a moment after start; until then
+    // the user counts as signed out, and nothing is shown that needs locking.
+    signedIn: demo,
   );
+  if (!demo) {
+    FirebaseAuth.instance.authStateChanges().listen(
+      (user) => lock.signedInChanged(user != null),
+    );
+  }
 
   runApp(
     GymApp(

@@ -52,12 +52,12 @@ class AppLock extends ChangeNotifier {
     required this.auth,
     bool enabled = false,
     this.onEnabledChanged,
-    bool Function()? isSignedIn,
+    bool signedIn = true,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now,
        _enabled = enabled,
        _locked = enabled,
-       _isSignedIn = isSignedIn ?? (() => true);
+       _signedIn = signedIn;
 
   static const grace = Duration(seconds: 30);
 
@@ -67,8 +67,12 @@ class AppLock extends ChangeNotifier {
   final ValueChanged<bool>? onEnabledChanged;
 
   /// Nothing to protect while signed out; the sign-in screen asks for the
-  /// password anyway.
-  final bool Function() _isSignedIn;
+  /// password anyway. Kept up to date through [signedInChanged].
+  bool _signedIn;
+
+  /// Whether the user has been signed out while the app was running; a
+  /// later sign-in then used the password and needs no second check.
+  bool _sawSignedOut = false;
   final DateTime Function() _clock;
 
   bool _enabled;
@@ -78,11 +82,11 @@ class AppLock extends ChangeNotifier {
   DateTime? _backgroundedAt;
 
   bool get enabled => _enabled;
-  bool get locked => _enabled && _locked && _isSignedIn();
+  bool get locked => _enabled && _locked && _signedIn;
 
   /// True while the app is not in front; content is covered so the app
   /// switcher does not show member data.
-  bool get hidden => _enabled && _hidden && _isSignedIn();
+  bool get hidden => _enabled && _hidden && _signedIn;
 
   /// Turns the lock on after the user proves they can unlock it, so nobody
   /// locks themselves out. Returns whether it is on.
@@ -122,6 +126,22 @@ class AppLock extends ChangeNotifier {
     } finally {
       _authenticating = false;
     }
+  }
+
+  /// Call with every sign-in state change. Firebase restores a saved
+  /// session shortly after start, so the first event decides whether the
+  /// start-up lock applies.
+  void signedInChanged(bool signedIn) {
+    if (!signedIn) {
+      // Also when already "signed out": Firebase found no saved session.
+      _sawSignedOut = true;
+    } else if (_sawSignedOut && !_signedIn) {
+      // Signed in with the password just now.
+      _locked = false;
+    }
+    if (signedIn == _signedIn) return;
+    _signedIn = signedIn;
+    notifyListeners();
   }
 
   void didChangeAppLifecycleState(AppLifecycleState state) {
