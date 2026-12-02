@@ -71,6 +71,10 @@ impl From<sqlx::Error> for AppError {
                 if database.code().as_deref() == Some("23P01") {
                     return Self::Conflict("lesson_time_conflict");
                 }
+                // Two requests raced to create the same single record.
+                if database.is_unique_violation() {
+                    return Self::Conflict("conflict");
+                }
                 // The referenced member/day does not exist (or is not the
                 // caller's to reference).
                 if database.is_foreign_key_violation() {

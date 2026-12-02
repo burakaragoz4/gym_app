@@ -15,12 +15,18 @@ Trainer API — every request needs `Authorization: Bearer <TRAINER_API_TOKEN>`:
 | --- | --- |
 | `GET /v1/members` | List members |
 | `POST /v1/members` | Create a member (`full_name`, optional `phone`, `goal`) |
-| `GET /v1/members/{id}` | Member with training plan and measurements |
+| `GET /v1/members/{id}` | Member with training plan, active diet plan and measurements |
 | `PUT /v1/members/{id}` | Replace name, phone, goal and `status` (`new`, `active`, `passive`) |
 | `POST /v1/members/{id}/workout-days` | Add a training day (`title`) |
 | `DELETE /v1/workout-days/{id}` | Remove a training day and its exercises |
 | `POST /v1/workout-days/{id}/exercises` | Add an exercise (`name`, `sets`, `reps`, `rest_seconds`) |
 | `PUT` / `DELETE /v1/exercises/{id}` | Edit or remove an exercise |
+| `POST /v1/members/{id}/diet-days` | Add a day to the active diet plan (`title`); creates the plan if needed |
+| `DELETE /v1/diet-days/{id}` | Remove a diet day and its meals |
+| `POST /v1/diet-days/{id}/meals` | Add a meal (`title`, optional `description`, `time_of_day` as `HH:MM`) |
+| `PUT` / `DELETE /v1/diet-meals/{id}` | Edit or remove a meal |
+| `POST /v1/members/{id}/diet-plans` | Archive the active diet plan and start an empty one |
+| `PUT /v1/members/{id}/nutrition-notes` | Set allergy / nutrition notes (`notes`) |
 | `POST /v1/members/{id}/measurements` | Add a measurement (`measured_on`, `values`) |
 | `DELETE /v1/measurements/{id}` | Remove a measurement |
 | `GET /v1/lessons?from=&to=` | Lessons starting in the given UTC range (max 62 days) |

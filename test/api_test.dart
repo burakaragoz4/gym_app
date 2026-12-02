@@ -40,6 +40,28 @@ void main() {
               ],
             },
           ],
+          'nutrition_notes': 'Fıstık alerjisi',
+          'archived_diet_plans': 2,
+          'diet_days': [
+            {
+              'id': 'n1',
+              'title': 'Her gün',
+              'meals': [
+                {
+                  'id': 'f1',
+                  'title': 'Kahvaltı',
+                  'description': 'Yulaf',
+                  'time_of_day': '08:00',
+                },
+                {
+                  'id': 'f2',
+                  'title': 'Ara öğün',
+                  'description': '',
+                  'time_of_day': null,
+                },
+              ],
+            },
+          ],
           'measurements': [
             {
               'id': 'w1',
@@ -60,6 +82,10 @@ void main() {
     expect(member.workoutDays.single.exercises.single.restSeconds, 90);
     expect(member.measurements.single.values['waist_cm'], 80.0);
     expect(member.measurements.single.measuredOn, DateTime(2026, 12, 1));
+    expect(member.nutritionNotes, 'Fıstık alerjisi');
+    expect(member.archivedDietPlans, 2);
+    expect(member.dietDays.single.meals.first.timeOfDay, '08:00');
+    expect(member.dietDays.single.meals.last.timeOfDay, isNull);
   });
 
   test('creates a lesson in UTC and reads times back as local', () async {

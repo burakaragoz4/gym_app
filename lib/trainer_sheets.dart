@@ -1056,9 +1056,19 @@ const _exerciseSuggestions = [
 
 /// Asks for the name of a new training day and pops it as a [String].
 class _WorkoutDaySheet extends StatefulWidget {
-  const _WorkoutDaySheet({required this.existingTitles});
+  const _WorkoutDaySheet({
+    required this.existingTitles,
+    this.title = 'Antrenman günü ekle',
+    this.subtitle = 'Günü adlandır, ardından hareketlerini ekle.',
+    this.hint = 'Örn. Pazartesi · Üst vücut',
+    this.suggestions = _workoutDaySuggestions,
+  });
 
   final List<String> existingTitles;
+  final String title;
+  final String subtitle;
+  final String hint;
+  final List<String> suggestions;
 
   @override
   State<_WorkoutDaySheet> createState() => _WorkoutDaySheetState();
@@ -1084,8 +1094,8 @@ class _WorkoutDaySheetState extends State<_WorkoutDaySheet> {
     return Form(
       key: _formKey,
       child: _FormSheet(
-        title: 'Antrenman günü ekle',
-        subtitle: 'Günü adlandır, ardından hareketlerini ekle.',
+        title: widget.title,
+        subtitle: widget.subtitle,
         submitLabel: 'Günü ekle',
         onSubmit: _submit,
         children: [
@@ -1095,10 +1105,10 @@ class _WorkoutDaySheetState extends State<_WorkoutDaySheet> {
             textCapitalization: TextCapitalization.sentences,
             textInputAction: TextInputAction.done,
             onFieldSubmitted: (_) => _submit(),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Gün adı',
-              hintText: 'Örn. Pazartesi · Üst vücut',
-              prefixIcon: Icon(Icons.calendar_view_day_rounded),
+              hintText: widget.hint,
+              prefixIcon: const Icon(Icons.calendar_view_day_rounded),
             ),
             validator: (value) {
               final title = value?.trim() ?? '';
@@ -1116,7 +1126,7 @@ class _WorkoutDaySheetState extends State<_WorkoutDaySheet> {
           Wrap(
             spacing: 8,
             children: [
-              for (final suggestion in _workoutDaySuggestions)
+              for (final suggestion in widget.suggestions)
                 _PillChoice(
                   label: suggestion,
                   selected: _controller.text.trim() == suggestion,
@@ -1299,6 +1309,231 @@ class _StepperRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+const _dietDaySuggestions = [
+  'Her gün',
+  'Antrenman günü',
+  'Dinlenme günü',
+  'Hafta içi',
+  'Hafta sonu',
+  'Pazartesi',
+  'Salı',
+  'Çarşamba',
+  'Perşembe',
+  'Cuma',
+  'Cumartesi',
+  'Pazar',
+];
+
+/// Common meals with the time suggested when one is picked.
+const _mealSuggestions = {
+  'Kahvaltı': TimeOfDay(hour: 8, minute: 0),
+  'Ara öğün': TimeOfDay(hour: 10, minute: 30),
+  'Öğle yemeği': TimeOfDay(hour: 12, minute: 30),
+  'Antrenman öncesi': TimeOfDay(hour: 17, minute: 0),
+  'Antrenman sonrası': TimeOfDay(hour: 19, minute: 0),
+  'Akşam yemeği': TimeOfDay(hour: 19, minute: 30),
+};
+
+/// Creates or edits a meal and pops it as a [_Meal].
+class _MealSheet extends StatefulWidget {
+  const _MealSheet({required this.dayTitle, this.initial});
+
+  final String dayTitle;
+  final _Meal? initial;
+
+  @override
+  State<_MealSheet> createState() => _MealSheetState();
+}
+
+class _MealSheetState extends State<_MealSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final _titleController = TextEditingController(
+    text: widget.initial?.title,
+  );
+  late final _descriptionController = TextEditingController(
+    text: widget.initial?.description,
+  );
+  late TimeOfDay? _time = _parseTime(widget.initial?.time);
+
+  static TimeOfDay? _parseTime(String? value) {
+    if (value == null) return null;
+    final parts = value.split(':');
+    if (parts.length != 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    return TimeOfDay(hour: hour, minute: minute);
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickTime() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _time ?? const TimeOfDay(hour: 12, minute: 0),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null) return;
+    setState(() {
+      _time = picked;
+    });
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    final time = _time;
+    Navigator.of(context).pop(
+      _Meal(
+        title: _titleController.text.trim(),
+        description: _descriptionController.text.trim(),
+        time: time == null ? null : _timeLabel(time),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.initial != null;
+    final time = _time;
+
+    return Form(
+      key: _formKey,
+      child: _FormSheet(
+        title: editing ? 'Öğünü düzenle' : 'Öğün ekle',
+        subtitle: widget.dayTitle,
+        submitLabel: editing ? 'Kaydet' : 'Öğünü ekle',
+        onSubmit: _submit,
+        children: [
+          TextFormField(
+            controller: _titleController,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.next,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Öğün adı',
+              hintText: 'Örn. Kahvaltı',
+              prefixIcon: Icon(Icons.restaurant_menu_rounded),
+            ),
+            validator: (value) =>
+                (value?.trim() ?? '').isEmpty ? 'Öğün adı gerekli' : null,
+          ),
+          const _FieldLabel('Hızlı seç'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final suggestion in _mealSuggestions.entries)
+                _PillChoice(
+                  label: suggestion.key,
+                  selected: _titleController.text.trim() == suggestion.key,
+                  onTap: () => setState(() {
+                    _titleController.text = suggestion.key;
+                    _time ??= suggestion.value;
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: _PickerField(
+                  icon: Icons.schedule_rounded,
+                  label: 'Saat (isteğe bağlı)',
+                  value: time == null ? 'Belirtilmedi' : _timeLabel(time),
+                  onTap: _pickTime,
+                ),
+              ),
+              if (time != null) ...[
+                const SizedBox(width: 8),
+                IconButton(
+                  onPressed: () => setState(() {
+                    _time = null;
+                  }),
+                  tooltip: 'Saati kaldır',
+                  icon: const Icon(Icons.close_rounded),
+                  style: IconButton.styleFrom(
+                    backgroundColor: _canvas,
+                    foregroundColor: _ink,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _descriptionController,
+            textCapitalization: TextCapitalization.sentences,
+            minLines: 2,
+            maxLines: 5,
+            maxLength: 1000,
+            scrollPadding: const EdgeInsets.all(28),
+            decoration: const InputDecoration(
+              labelText: 'İçerik (isteğe bağlı)',
+              hintText: 'Örn. Yulaf, yoğurt ve mevsim meyvesi',
+              alignLabelWithHint: true,
+              counterText: '',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Edits the member's allergy / nutrition notes and pops the new text.
+class _NutritionNotesSheet extends StatefulWidget {
+  const _NutritionNotesSheet({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_NutritionNotesSheet> createState() => _NutritionNotesSheetState();
+}
+
+class _NutritionNotesSheetState extends State<_NutritionNotesSheet> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _FormSheet(
+      title: 'Alerji ve beslenme notları',
+      subtitle: 'Plan hazırlarken dikkat edilecekler.',
+      submitLabel: 'Kaydet',
+      onSubmit: () => Navigator.of(context).pop(_controller.text.trim()),
+      children: [
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          minLines: 3,
+          maxLines: 8,
+          maxLength: 2000,
+          scrollPadding: const EdgeInsets.all(28),
+          decoration: const InputDecoration(
+            hintText: 'Örn. Fıstık alerjisi, laktoz hassasiyeti',
+            counterText: '',
+          ),
+        ),
+      ],
     );
   }
 }

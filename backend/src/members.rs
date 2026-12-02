@@ -10,9 +10,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::{AppState, auth::Trainer, error::AppError, workouts};
+use crate::{AppState, auth::Trainer, diet, error::AppError, workouts};
 
-const MEMBER_COLUMNS: &str = "id, full_name, phone, goal, status, created_at";
+const MEMBER_COLUMNS: &str = "id, full_name, phone, goal, status, nutrition_notes, created_at";
 const MEASUREMENT_FIELDS: [&str; 8] = [
     "weight_kg",
     "height_cm",
@@ -31,6 +31,8 @@ pub struct Member {
     phone: String,
     goal: Option<String>,
     status: String,
+    /// Allergies and other notes to keep in mind when planning the diet.
+    nutrition_notes: String,
     created_at: DateTime<Utc>,
 }
 
@@ -39,6 +41,10 @@ pub struct MemberDetail {
     #[serde(flatten)]
     member: Member,
     workout_days: Vec<workouts::WorkoutDay>,
+    /// Days of the active diet plan.
+    diet_days: Vec<diet::DietDay>,
+    /// How many earlier diet plans are kept as history.
+    archived_diet_plans: i64,
     measurements: Vec<Measurement>,
 }
 
@@ -170,6 +176,8 @@ pub async fn detail(
     .ok_or(AppError::NotFound)?;
 
     let workout_days = workouts::days_of_member(&state.db, member_id).await?;
+    let diet_days = diet::active_days_of_member(&state.db, member_id).await?;
+    let archived_diet_plans = diet::archived_plan_count(&state.db, member_id).await?;
 
     let rows = sqlx::query_as::<_, (Uuid, NaiveDate, String, f64)>(
         "SELECT m.id, m.measured_on, v.field, v.value \
@@ -197,6 +205,8 @@ pub async fn detail(
     Ok(Json(MemberDetail {
         member,
         workout_days,
+        diet_days,
+        archived_diet_plans,
         measurements,
     }))
 }

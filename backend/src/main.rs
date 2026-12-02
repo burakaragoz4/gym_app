@@ -1,4 +1,5 @@
 mod auth;
+mod diet;
 mod error;
 mod lessons;
 mod members;
@@ -48,6 +49,21 @@ fn app(state: AppState) -> Router {
         .route(
             "/v1/members/{member_id}/measurements",
             post(members::add_measurement),
+        )
+        .route("/v1/members/{member_id}/diet-days", post(diet::add_day))
+        .route(
+            "/v1/members/{member_id}/diet-plans",
+            post(diet::start_new_plan),
+        )
+        .route(
+            "/v1/members/{member_id}/nutrition-notes",
+            put(diet::set_notes),
+        )
+        .route("/v1/diet-days/{day_id}", delete(diet::delete_day))
+        .route("/v1/diet-days/{day_id}/meals", post(diet::add_meal))
+        .route(
+            "/v1/diet-meals/{meal_id}",
+            put(diet::update_meal).delete(diet::delete_meal),
         )
         .route("/v1/workout-days/{day_id}", delete(workouts::delete_day))
         .route(

@@ -174,4 +174,50 @@ void main() {
     expect(find.text('Lat pulldown'), findsOneWidget);
     expect(find.text('4 set × 10 tekrar · 60 sn dinlenme'), findsOneWidget);
   });
+
+  testWidgets('edits nutrition notes and adds a meal to a new diet day', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elif Şahin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beslenme'));
+    await tester.pumpAndSettle();
+    expect(find.text('Henüz beslenme planı yok'), findsOneWidget);
+
+    await tester.tap(find.text('Alerji ve beslenme notları'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Fıstık alerjisi');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fıstık alerjisi'), findsOneWidget);
+
+    await tester.tap(find.text('Beslenme günü ekle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Her gün'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Günü ekle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kahvaltı'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'İçerik (isteğe bağlı)'),
+      'Yulaf ve yoğurt',
+    );
+    await tester.tap(find.text('Öğünü ekle'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Her gün'), findsOneWidget);
+    expect(find.text('Kahvaltı'), findsOneWidget);
+    expect(find.text('08:00'), findsOneWidget);
+    expect(find.text('Yulaf ve yoğurt'), findsOneWidget);
+    expect(find.text('1 öğün'), findsOneWidget);
+  });
 }

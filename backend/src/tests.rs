@@ -403,3 +403,134 @@ async fn unknown_ids_return_not_found(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test]
+async fn diet_plan_can_be_edited_and_replaced_without_losing_history(db: PgPool) {
+    let app = test_app(db);
+    let member = create_member(&app, "Musab Yücel").await;
+
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/members/{member}/nutrition-notes"),
+        Some(json!({ "notes": " Fıstık alerjisi " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, day) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member}/diet-days"),
+        Some(json!({ "title": "Her gün" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let day_id = day["id"].as_str().expect("day id").to_owned();
+
+    // Added out of order; a meal without a time goes last.
+    for (title, time) in [
+        ("Öğle yemeği", json!("12:30")),
+        ("Ara öğün", Value::Null),
+        ("Kahvaltı", json!("08:00")),
+    ] {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            &format!("/v1/diet-days/{day_id}/meals"),
+            Some(json!({ "title": title, "description": "Yulaf", "time_of_day": time })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let (status, error) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/diet-days/{day_id}/meals"),
+        Some(json!({ "title": "Akşam", "time_of_day": "25:00" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "validation");
+
+    let (_, detail) = call(&app, Method::GET, &format!("/v1/members/{member}"), None).await;
+    assert_eq!(detail["nutrition_notes"], "Fıstık alerjisi");
+    assert_eq!(detail["archived_diet_plans"], 0);
+    let meals = detail["diet_days"][0]["meals"].as_array().expect("meals");
+    let titles: Vec<_> = meals
+        .iter()
+        .map(|meal| meal["title"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(titles, ["Kahvaltı", "Öğle yemeği", "Ara öğün"]);
+
+    let meal_id = meals[0]["id"].as_str().expect("meal id").to_owned();
+    let (status, updated) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/diet-meals/{meal_id}"),
+        Some(json!({ "title": "Kahvaltı", "description": "Yumurta", "time_of_day": "07:30" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["time_of_day"], "07:30");
+    assert_eq!(updated["description"], "Yumurta");
+
+    // A new plan hides the old days but keeps them as history.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member}/diet-plans"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, detail) = call(&app, Method::GET, &format!("/v1/members/{member}"), None).await;
+    assert_eq!(detail["diet_days"], json!([]));
+    assert_eq!(detail["archived_diet_plans"], 1);
+
+    // Archived days and meals can no longer be changed.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/diet-days/{day_id}/meals"),
+        Some(json!({ "title": "Gece" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &app,
+        Method::DELETE,
+        &format!("/v1/diet-meals/{meal_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &app,
+        Method::DELETE,
+        &format!("/v1/diet-days/{day_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // The new plan works like the first one.
+    let (status, day) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member}/diet-days"),
+        Some(json!({ "title": "Antrenman günü" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let new_day = day["id"].as_str().expect("day id");
+    let (status, _) = call(
+        &app,
+        Method::DELETE,
+        &format!("/v1/diet-days/{new_day}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}

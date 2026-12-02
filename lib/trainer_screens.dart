@@ -773,7 +773,7 @@ class _MemberDetailScreen extends StatelessWidget {
                         : () => onPlanLesson(member),
                   ),
                   _WorkoutTab(studio: studio, member: member),
-                  const _NutritionTab(),
+                  _NutritionTab(studio: studio, member: member),
                   _MeasurementsTab(
                     measurements: member.measurements,
                     onAddMeasurement: () => _addMeasurement(context, member),
@@ -1352,63 +1352,6 @@ class _EmptyScheduleCard extends StatelessWidget {
   }
 }
 
-class _MealCard extends StatelessWidget {
-  const _MealCard({
-    required this.time,
-    required this.title,
-    required this.detail,
-  });
-
-  final String time;
-  final String title;
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 9),
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(17),
-      ),
-      child: Row(
-        children: [
-          Text(
-            time,
-            style: const TextStyle(
-              color: _muted,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: _ink,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  detail,
-                  style: const TextStyle(color: _muted, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// A settings row that is not available yet; it is shown disabled instead of
 /// opening a dead-end dialog.
 class _ProfileMenuTile extends StatelessWidget {
@@ -1807,6 +1750,415 @@ class _WorkoutDayCard extends StatelessWidget {
               onPressed: onAddExercise,
               icon: const Icon(Icons.add_rounded, size: 19),
               label: const Text('Hareket ekle'),
+              style: TextButton.styleFrom(
+                foregroundColor: _ink,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: const RoundedRectangleBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The member's active diet plan: nutrition notes and days with meals.
+class _NutritionTab extends StatelessWidget {
+  const _NutritionTab({required this.studio, required this.member});
+
+  final _Studio studio;
+  final _Member member;
+
+  Future<void> _editNotes(BuildContext context) async {
+    final notes = await _showFormSheet<String>(
+      context,
+      _NutritionNotesSheet(initial: member.nutritionNotes),
+    );
+    if (notes == null || !context.mounted) return;
+    await _guard(context, () => studio.setNutritionNotes(member, notes));
+  }
+
+  Future<void> _addDay(BuildContext context) async {
+    final title = await _showFormSheet<String>(
+      context,
+      _WorkoutDaySheet(
+        existingTitles: member.diet.map((day) => day.title).toList(),
+        title: 'Beslenme günü ekle',
+        subtitle: 'Günü adlandır, ardından öğünlerini ekle.',
+        hint: 'Örn. Her gün',
+        suggestions: _dietDaySuggestions,
+      ),
+    );
+    if (title == null || !context.mounted) return;
+    final day = await _guard(context, () => studio.addDietDay(member, title));
+    // A day is only useful with meals, so continue straight to the first.
+    if (day != null && context.mounted) await _editMeal(context, day);
+  }
+
+  Future<void> _editMeal(
+    BuildContext context,
+    _DietDay day, [
+    _Meal? existing,
+  ]) async {
+    final draft = await _showFormSheet<_Meal>(
+      context,
+      _MealSheet(dayTitle: day.title, initial: existing),
+    );
+    if (draft == null || !context.mounted) return;
+    await _guard(
+      context,
+      () => existing == null
+          ? studio.addMeal(day, draft)
+          : studio.replaceMeal(day, existing, draft),
+    );
+  }
+
+  Future<void> _removeMeal(
+    BuildContext context,
+    _DietDay day,
+    _Meal meal,
+  ) async {
+    final removed = await _guard(context, () async {
+      await studio.removeMeal(day, meal);
+      return true;
+    });
+    if (removed != true || !context.mounted) return;
+    _showSnack(
+      context,
+      '${meal.title} silindi.',
+      onUndo: () => _guard(context, () => studio.addMeal(day, meal)),
+    );
+  }
+
+  Future<bool> _confirm(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String action,
+    Color color = _danger,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: color),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
+  /// Asks first: a removed day cannot be restored with its meals.
+  Future<void> _removeDay(BuildContext context, _DietDay day) async {
+    final confirmed = await _confirm(
+      context,
+      title: '${day.title} silinsin mi?',
+      message: day.meals.isEmpty
+          ? 'Bu beslenme günü kaldırılır.'
+          : 'Bu gün ve içindeki ${day.meals.length} öğün kalıcı olarak '
+                'silinir.',
+      action: 'Sil',
+    );
+    if (!confirmed || !context.mounted) return;
+    await _guard(context, () => studio.removeDietDay(member, day));
+  }
+
+  Future<void> _startNewPlan(BuildContext context) async {
+    final confirmed = await _confirm(
+      context,
+      title: 'Yeni plan başlatılsın mı?',
+      message:
+          'Mevcut plan silinmez, geçmişe taşınır ve bu sekme boş bir planla '
+          'başlar. Geçmiş planlar şimdilik uygulamada görüntülenemiyor.',
+      action: 'Yeni plan başlat',
+      color: _ink,
+    );
+    if (!confirmed || !context.mounted) return;
+    await _guard(context, () => studio.startNewDietPlan(member));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasNotes = member.nutritionNotes.isNotEmpty;
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Material(
+          color: hasNotes ? const Color(0xFFF8EADF) : Colors.white,
+          borderRadius: BorderRadius.circular(17),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _editNotes(context),
+            child: Padding(
+              padding: const EdgeInsets.all(15),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.health_and_safety_outlined,
+                    color: _ink,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Alerji ve beslenme notları',
+                          style: TextStyle(
+                            color: _ink,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          hasNotes
+                              ? member.nutritionNotes
+                              : 'Not yok. Eklemek için dokun.',
+                          style: TextStyle(
+                            color: hasNotes ? _ink : _muted,
+                            fontSize: 13,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.edit_outlined, color: _muted, size: 18),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (member.diet.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(19),
+            ),
+            child: const Column(
+              children: [
+                Icon(Icons.restaurant_menu_rounded, color: _muted, size: 30),
+                SizedBox(height: 10),
+                Text(
+                  'Henüz beslenme planı yok',
+                  style: TextStyle(
+                    color: _ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Bir gün ekle (ör. "Her gün"), sonra o günün öğünlerini gir.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: _muted, fontSize: 13, height: 1.35),
+                ),
+              ],
+            ),
+          )
+        else
+          for (final day in member.diet)
+            _DietDayCard(
+              day: day,
+              onAddMeal: () => _editMeal(context, day),
+              onEditMeal: (meal) => _editMeal(context, day, meal),
+              onRemoveMeal: (meal) => _removeMeal(context, day, meal),
+              onRemoveDay: () => _removeDay(context, day),
+            ),
+        FilledButton.icon(
+          onPressed: () => _addDay(context),
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Beslenme günü ekle'),
+          style: FilledButton.styleFrom(
+            backgroundColor: _ink,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(15),
+            ),
+          ),
+        ),
+        if (member.diet.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          TextButton.icon(
+            onPressed: () => _startNewPlan(context),
+            icon: const Icon(Icons.restart_alt_rounded, size: 19),
+            label: const Text('Yeni plan başlat'),
+            style: TextButton.styleFrom(foregroundColor: _ink),
+          ),
+        ],
+        if (member.archivedDietPlans > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Center(
+              child: Text(
+                'Geçmişte ${member.archivedDietPlans} plan saklanıyor.',
+                style: const TextStyle(color: _muted, fontSize: 12),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DietDayCard extends StatelessWidget {
+  const _DietDayCard({
+    required this.day,
+    required this.onAddMeal,
+    required this.onEditMeal,
+    required this.onRemoveMeal,
+    required this.onRemoveDay,
+  });
+
+  final _DietDay day;
+  final VoidCallback onAddMeal;
+  final ValueChanged<_Meal> onEditMeal;
+  final ValueChanged<_Meal> onRemoveMeal;
+  final VoidCallback onRemoveDay;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(19),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 10, 6, 6),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: _lime,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: const Icon(
+                      Icons.restaurant_menu_rounded,
+                      color: _ink,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          day.title,
+                          style: const TextStyle(
+                            color: _ink,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          day.meals.isEmpty
+                              ? 'Öğün eklenmedi'
+                              : '${day.meals.length} öğün',
+                          style: const TextStyle(color: _muted, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: onRemoveDay,
+                    tooltip: 'Günü sil',
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    color: _muted,
+                  ),
+                ],
+              ),
+            ),
+            for (final meal in day.meals) ...[
+              const Divider(height: 1, color: _line, indent: 15),
+              InkWell(
+                onTap: () => onEditMeal(meal),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(15, 8, 6, 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 48,
+                        child: Text(
+                          meal.time ?? '—',
+                          style: const TextStyle(
+                            color: _muted,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              meal.title,
+                              style: const TextStyle(
+                                color: _ink,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (meal.description.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                meal.description,
+                                style: const TextStyle(
+                                  color: _muted,
+                                  fontSize: 12,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => onRemoveMeal(meal),
+                        tooltip: 'Öğünü sil',
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                        color: _muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const Divider(height: 1, color: _line),
+            TextButton.icon(
+              onPressed: onAddMeal,
+              icon: const Icon(Icons.add_rounded, size: 19),
+              label: const Text('Öğün ekle'),
               style: TextButton.styleFrom(
                 foregroundColor: _ink,
                 padding: const EdgeInsets.symmetric(vertical: 13),

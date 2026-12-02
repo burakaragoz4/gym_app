@@ -60,6 +60,48 @@ class ApiWorkoutDay {
   final List<ApiExercise> exercises;
 }
 
+class ApiMeal {
+  const ApiMeal({
+    required this.id,
+    required this.title,
+    required this.description,
+    this.timeOfDay,
+  });
+
+  factory ApiMeal.fromJson(Map<String, dynamic> json) => ApiMeal(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    description: json['description'] as String? ?? '',
+    timeOfDay: json['time_of_day'] as String?,
+  );
+
+  final String id;
+  final String title;
+  final String description;
+
+  /// 24-hour "HH:MM", or null.
+  final String? timeOfDay;
+}
+
+class ApiDietDay {
+  ApiDietDay({required this.id, required this.title, required this.meals});
+
+  factory ApiDietDay.fromJson(Map<String, dynamic> json) => ApiDietDay(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    meals: [
+      for (final item in json['meals'] as List<dynamic>)
+        ApiMeal.fromJson(item as Map<String, dynamic>),
+    ],
+  );
+
+  final String id;
+  final String title;
+
+  /// Timed meals first (earliest first), then the rest.
+  final List<ApiMeal> meals;
+}
+
 class ApiMeasurement {
   const ApiMeasurement({
     required this.id,
@@ -92,9 +134,13 @@ class ApiMember {
     required this.phone,
     required this.goal,
     required this.status,
+    this.nutritionNotes = '',
+    this.archivedDietPlans = 0,
     List<ApiWorkoutDay>? workoutDays,
+    List<ApiDietDay>? dietDays,
     List<ApiMeasurement>? measurements,
   }) : workoutDays = workoutDays ?? [],
+       dietDays = dietDays ?? [],
        measurements = measurements ?? [];
 
   factory ApiMember.fromJson(Map<String, dynamic> json) => ApiMember(
@@ -103,6 +149,12 @@ class ApiMember {
     phone: json['phone'] as String? ?? '',
     goal: json['goal'] as String?,
     status: json['status'] as String,
+    nutritionNotes: json['nutrition_notes'] as String? ?? '',
+    archivedDietPlans: json['archived_diet_plans'] as int? ?? 0,
+    dietDays: [
+      for (final item in json['diet_days'] as List<dynamic>? ?? const [])
+        ApiDietDay.fromJson(item as Map<String, dynamic>),
+    ],
     workoutDays: [
       for (final item in json['workout_days'] as List<dynamic>? ?? const [])
         ApiWorkoutDay.fromJson(item as Map<String, dynamic>),
@@ -121,8 +173,17 @@ class ApiMember {
   /// `new`, `active` or `passive`.
   final String status;
 
+  /// Allergies and other notes to keep in mind when planning the diet.
+  final String nutritionNotes;
+
+  /// How many earlier diet plans are kept as history.
+  final int archivedDietPlans;
+
   /// Only filled by [GymApi.member]; empty in list results.
   final List<ApiWorkoutDay> workoutDays;
+
+  /// Days of the active diet plan. Only filled by [GymApi.member].
+  final List<ApiDietDay> dietDays;
 
   /// Newest first. Only filled by [GymApi.member]; empty in list results.
   final List<ApiMeasurement> measurements;
@@ -216,6 +277,32 @@ abstract class GymApi {
     required DateTime measuredOn,
     required Map<String, double> values,
   });
+
+  /// Adds a day to the member's active diet plan (created when missing).
+  Future<ApiDietDay> addDietDay(String memberId, String title);
+
+  Future<void> deleteDietDay(String id);
+
+  Future<ApiMeal> addMeal(
+    String dayId, {
+    required String title,
+    required String description,
+    required String? timeOfDay,
+  });
+
+  Future<ApiMeal> updateMeal(
+    String id, {
+    required String title,
+    required String description,
+    required String? timeOfDay,
+  });
+
+  Future<void> deleteMeal(String id);
+
+  /// Archives the active diet plan and starts an empty one.
+  Future<void> startNewDietPlan(String memberId);
+
+  Future<void> setNutritionNotes(String memberId, String notes);
 
   /// Lessons starting in `[from, to)`, soonest first.
   Future<List<ApiLesson>> lessons(DateTime from, DateTime to);
@@ -431,6 +518,72 @@ class HttpGymApi implements GymApi {
           body: {'measured_on': _date(measuredOn), 'values': values},
         )
         as Map<String, dynamic>,
+  );
+
+  @override
+  Future<ApiDietDay> addDietDay(String memberId, String title) async =>
+      ApiDietDay.fromJson(
+        await _send(
+              'POST',
+              '/v1/members/$memberId/diet-days',
+              body: {'title': title},
+            )
+            as Map<String, dynamic>,
+      );
+
+  @override
+  Future<void> deleteDietDay(String id) => _send('DELETE', '/v1/diet-days/$id');
+
+  @override
+  Future<ApiMeal> addMeal(
+    String dayId, {
+    required String title,
+    required String description,
+    required String? timeOfDay,
+  }) async => ApiMeal.fromJson(
+    await _send(
+          'POST',
+          '/v1/diet-days/$dayId/meals',
+          body: {
+            'title': title,
+            'description': description,
+            'time_of_day': timeOfDay,
+          },
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<ApiMeal> updateMeal(
+    String id, {
+    required String title,
+    required String description,
+    required String? timeOfDay,
+  }) async => ApiMeal.fromJson(
+    await _send(
+          'PUT',
+          '/v1/diet-meals/$id',
+          body: {
+            'title': title,
+            'description': description,
+            'time_of_day': timeOfDay,
+          },
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<void> deleteMeal(String id) => _send('DELETE', '/v1/diet-meals/$id');
+
+  @override
+  Future<void> startNewDietPlan(String memberId) =>
+      _send('POST', '/v1/members/$memberId/diet-plans');
+
+  @override
+  Future<void> setNutritionNotes(String memberId, String notes) => _send(
+    'PUT',
+    '/v1/members/$memberId/nutrition-notes',
+    body: {'notes': notes},
   );
 
   @override

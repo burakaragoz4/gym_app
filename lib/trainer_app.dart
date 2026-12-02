@@ -13,41 +13,6 @@ const _lime = Color(0xFFC9F36A);
 const _forest = Color(0xFF1F3327);
 const _line = Color(0xFFE9ECE6);
 
-class _NutritionTab extends StatelessWidget {
-  const _NutritionTab();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: const [
-        _InfoStrip(
-          icon: Icons.info_outline_rounded,
-          text: 'Örnek beslenme planı',
-        ),
-        SizedBox(height: 16),
-        _SectionHeader(title: 'Bugünkü öğünler'),
-        SizedBox(height: 10),
-        _MealCard(
-          time: '08:00',
-          title: 'Kahvaltı',
-          detail: 'Yulaf, yoğurt ve mevsim meyvesi',
-        ),
-        _MealCard(
-          time: '12:30',
-          title: 'Öğle yemeği',
-          detail: 'Izgara tavuk, bulgur ve salata',
-        ),
-        _MealCard(
-          time: '16:00',
-          title: 'Ara öğün',
-          detail: 'Bir avuç çiğ badem',
-        ),
-      ],
-    );
-  }
-}
-
 class _BrandHeader extends StatelessWidget {
   const _BrandHeader({this.trailing});
 
@@ -664,6 +629,51 @@ class _WorkoutDay {
   final List<_Exercise> exercises;
 }
 
+class _Meal {
+  const _Meal({
+    required this.title,
+    required this.description,
+    this.time,
+    this.id = '',
+  });
+
+  factory _Meal.fromApi(ApiMeal meal) => _Meal(
+    id: meal.id,
+    title: meal.title,
+    description: meal.description,
+    time: meal.timeOfDay,
+  );
+
+  /// Empty until the meal is saved.
+  final String id;
+  final String title;
+  final String description;
+
+  /// 24-hour "HH:MM", or null when the meal has no fixed time.
+  final String? time;
+}
+
+/// One day of a member's diet plan, e.g. "Her gün" or "Antrenman günü".
+class _DietDay {
+  _DietDay({required this.id, required this.title, List<_Meal>? meals})
+    : meals = meals ?? [];
+
+  final String id;
+  final String title;
+  final List<_Meal> meals;
+
+  /// Keeps timed meals first (earliest first), like the backend returns them.
+  void sortMeals() {
+    final timed = meals.where((meal) => meal.time != null).toList()
+      ..sort((a, b) => a.time!.compareTo(b.time!));
+    final untimed = meals.where((meal) => meal.time == null).toList();
+    meals
+      ..clear()
+      ..addAll(timed)
+      ..addAll(untimed);
+  }
+}
+
 class _Member {
   _Member({
     required this.id,
@@ -673,8 +683,12 @@ class _Member {
     this.phone = '',
     List<_Measurement>? measurements,
     List<_WorkoutDay>? workout,
+    List<_DietDay>? diet,
+    this.nutritionNotes = '',
+    this.archivedDietPlans = 0,
   }) : measurements = measurements ?? [],
-       workout = workout ?? [];
+       workout = workout ?? [],
+       diet = diet ?? [];
 
   /// [previous] supplies the plan and measurements when [member] comes from a
   /// call that does not return them.
@@ -684,6 +698,18 @@ class _Member {
     plan: member.goal ?? _noPlan,
     status: _statusLabels[member.status] ?? member.status,
     phone: member.phone,
+    nutritionNotes: previous?.nutritionNotes ?? member.nutritionNotes,
+    archivedDietPlans: previous?.archivedDietPlans ?? member.archivedDietPlans,
+    diet:
+        previous?.diet ??
+        [
+          for (final day in member.dietDays)
+            _DietDay(
+              id: day.id,
+              title: day.title,
+              meals: day.meals.map(_Meal.fromApi).toList(),
+            ),
+        ],
     measurements:
         previous?.measurements ??
         [
@@ -716,6 +742,15 @@ class _Member {
 
   /// The member's own training plan, edited from the profile.
   final List<_WorkoutDay> workout;
+
+  /// Days of the active diet plan.
+  final List<_DietDay> diet;
+
+  /// Allergies and other notes to keep in mind when planning the diet.
+  String nutritionNotes;
+
+  /// How many earlier diet plans are kept as history on the server.
+  int archivedDietPlans;
 
   bool get isPassive => status == 'Pasif';
 }
@@ -1058,6 +1093,65 @@ class _Studio extends ChangeNotifier {
   Future<void> removeExercise(_WorkoutDay day, _Exercise exercise) async {
     await _api.deleteExercise(exercise.id);
     day.exercises.removeWhere((item) => item.id == exercise.id);
+    notifyListeners();
+  }
+
+  Future<void> setNutritionNotes(_Member member, String notes) async {
+    await _api.setNutritionNotes(member.id, notes);
+    member.nutritionNotes = notes;
+    notifyListeners();
+  }
+
+  Future<_DietDay> addDietDay(_Member member, String title) async {
+    final saved = await _api.addDietDay(member.id, title);
+    final day = _DietDay(id: saved.id, title: saved.title);
+    member.diet.add(day);
+    notifyListeners();
+    return day;
+  }
+
+  Future<void> removeDietDay(_Member member, _DietDay day) async {
+    await _api.deleteDietDay(day.id);
+    member.diet.remove(day);
+    notifyListeners();
+  }
+
+  Future<void> addMeal(_DietDay day, _Meal draft) async {
+    final saved = await _api.addMeal(
+      day.id,
+      title: draft.title,
+      description: draft.description,
+      timeOfDay: draft.time,
+    );
+    day.meals.add(_Meal.fromApi(saved));
+    day.sortMeals();
+    notifyListeners();
+  }
+
+  Future<void> replaceMeal(_DietDay day, _Meal old, _Meal draft) async {
+    final saved = await _api.updateMeal(
+      old.id,
+      title: draft.title,
+      description: draft.description,
+      timeOfDay: draft.time,
+    );
+    final index = day.meals.indexWhere((item) => item.id == old.id);
+    if (index >= 0) day.meals[index] = _Meal.fromApi(saved);
+    day.sortMeals();
+    notifyListeners();
+  }
+
+  Future<void> removeMeal(_DietDay day, _Meal meal) async {
+    await _api.deleteMeal(meal.id);
+    day.meals.removeWhere((item) => item.id == meal.id);
+    notifyListeners();
+  }
+
+  /// Archives the current diet plan on the server and starts an empty one.
+  Future<void> startNewDietPlan(_Member member) async {
+    await _api.startNewDietPlan(member.id);
+    if (member.diet.isNotEmpty) member.archivedDietPlans++;
+    member.diet.clear();
     notifyListeners();
   }
 }

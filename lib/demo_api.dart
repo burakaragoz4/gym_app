@@ -9,6 +9,10 @@ class InMemoryGymApi implements GymApi {
 
   final List<ApiMember> _members = [];
   final List<ApiLesson> _lessons = [];
+
+  /// Member id to mutable diet state (the DTO fields are final).
+  final Map<String, String> _notes = {};
+  final Map<String, int> _archivedPlans = {};
   int _nextId = 1;
 
   String _id(String prefix) => '$prefix${_nextId++}';
@@ -125,6 +129,32 @@ class InMemoryGymApi implements GymApi {
       goal: 'Genel kondisyon',
       status: 'new',
     );
+    ayse.dietDays.add(
+      ApiDietDay(
+        id: _id('n'),
+        title: 'Her gün',
+        meals: [
+          ApiMeal(
+            id: _id('f'),
+            title: 'Kahvaltı',
+            description: 'Yulaf, yoğurt ve mevsim meyvesi',
+            timeOfDay: '08:00',
+          ),
+          ApiMeal(
+            id: _id('f'),
+            title: 'Öğle yemeği',
+            description: 'Izgara tavuk, bulgur ve salata',
+            timeOfDay: '12:30',
+          ),
+          ApiMeal(
+            id: _id('f'),
+            title: 'Ara öğün',
+            description: 'Bir avuç çiğ badem',
+            timeOfDay: '16:00',
+          ),
+        ],
+      ),
+    );
     _members.addAll([ayse, can, ece, mert, elif]);
 
     final monday = DateTime(
@@ -222,7 +252,96 @@ class InMemoryGymApi implements GymApi {
           ),
       ],
       measurements: [...member.measurements],
+      nutritionNotes: _notes[id] ?? '',
+      archivedDietPlans: _archivedPlans[id] ?? 0,
+      dietDays: [
+        for (final day in member.dietDays)
+          ApiDietDay(id: day.id, title: day.title, meals: _sorted(day.meals)),
+      ],
     );
+  }
+
+  /// Timed meals first (earliest first), like the backend.
+  static List<ApiMeal> _sorted(List<ApiMeal> meals) {
+    final timed = meals.where((meal) => meal.timeOfDay != null).toList()
+      ..sort((a, b) => a.timeOfDay!.compareTo(b.timeOfDay!));
+    return [...timed, ...meals.where((meal) => meal.timeOfDay == null)];
+  }
+
+  ApiDietDay _dietDay(String id) => _members
+      .expand((member) => member.dietDays)
+      .firstWhere((day) => day.id == id, orElse: () => throw _notFound);
+
+  @override
+  Future<ApiDietDay> addDietDay(String memberId, String title) async {
+    final day = ApiDietDay(id: _id('n'), title: title, meals: []);
+    _member(memberId).dietDays.add(day);
+    return ApiDietDay(id: day.id, title: day.title, meals: []);
+  }
+
+  @override
+  Future<void> deleteDietDay(String id) async {
+    final day = _dietDay(id);
+    for (final member in _members) {
+      member.dietDays.remove(day);
+    }
+  }
+
+  @override
+  Future<ApiMeal> addMeal(
+    String dayId, {
+    required String title,
+    required String description,
+    required String? timeOfDay,
+  }) async {
+    final meal = ApiMeal(
+      id: _id('f'),
+      title: title,
+      description: description,
+      timeOfDay: timeOfDay,
+    );
+    _dietDay(dayId).meals.add(meal);
+    return meal;
+  }
+
+  @override
+  Future<ApiMeal> updateMeal(
+    String id, {
+    required String title,
+    required String description,
+    required String? timeOfDay,
+  }) async {
+    for (final day in _members.expand((member) => member.dietDays)) {
+      final index = day.meals.indexWhere((item) => item.id == id);
+      if (index < 0) continue;
+      return day.meals[index] = ApiMeal(
+        id: id,
+        title: title,
+        description: description,
+        timeOfDay: timeOfDay,
+      );
+    }
+    throw _notFound;
+  }
+
+  @override
+  Future<void> deleteMeal(String id) async {
+    for (final day in _members.expand((member) => member.dietDays)) {
+      day.meals.removeWhere((item) => item.id == id);
+    }
+  }
+
+  @override
+  Future<void> startNewDietPlan(String memberId) async {
+    final member = _member(memberId);
+    _archivedPlans[memberId] = (_archivedPlans[memberId] ?? 0) + 1;
+    member.dietDays.clear();
+  }
+
+  @override
+  Future<void> setNutritionNotes(String memberId, String notes) async {
+    _member(memberId);
+    _notes[memberId] = notes;
   }
 
   @override
@@ -258,6 +377,7 @@ class InMemoryGymApi implements GymApi {
       goal: goal,
       status: status,
       workoutDays: old.workoutDays,
+      dietDays: old.dietDays,
       measurements: old.measurements,
     );
     _members[_members.indexOf(old)] = updated;
