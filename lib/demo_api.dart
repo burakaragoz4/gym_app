@@ -2,7 +2,7 @@ import 'api.dart';
 
 /// [GymApi] that keeps sample data in memory. Used by widget tests and when
 /// the app is built without `API_BASE_URL`; nothing is saved.
-class InMemoryGymApi implements GymApi {
+class InMemoryGymApi implements GymApi, MemberApi {
   InMemoryGymApi() {
     _seed();
   }
@@ -629,6 +629,21 @@ class InMemoryGymApi implements GymApi {
 
   @override
   Future<String?> setBranding(String? accentColor) async => accentColor;
+
+  // MemberApi: the sample data seen as its first member.
+
+  @override
+  Future<ApiMember> me() => member(_members.first.id);
+
+  @override
+  Future<List<ApiLesson>> myLessons(DateTime from, DateTime to) async => [
+    for (final lesson in await lessons(from, to))
+      if (lesson.memberId == _members.first.id) lesson,
+  ];
+
+  @override
+  Future<void> setMyNutritionNotes(String notes) =>
+      setNutritionNotes(_members.first.id, notes);
 
   @override
   Future<ApiInvite> createInvite(String memberId) async {

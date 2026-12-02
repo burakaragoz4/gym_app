@@ -1393,12 +1393,25 @@ Future<T?> _guard<T>(BuildContext context, Future<T> Function() action) async {
 }
 
 class TrainerApp extends StatefulWidget {
-  const TrainerApp({super.key, required this.api, this.account});
+  const TrainerApp({
+    super.key,
+    required this.api,
+    this.account,
+    this.initialTab = 0,
+    this.openMemberTab,
+  });
 
   final GymApi api;
 
   /// The signed-in account (email and sign-out); null in demo mode.
   final SignedInAccount? account;
+
+  /// Tab shown first (0 = home). Used for App Store screenshots.
+  final int initialTab;
+
+  /// When set, opens the first member's profile on this tab after loading.
+  /// Used for App Store screenshots.
+  final int? openMemberTab;
 
   @override
   State<TrainerApp> createState() => _TrainerAppState();
@@ -1406,14 +1419,18 @@ class TrainerApp extends StatefulWidget {
 
 class _TrainerAppState extends State<TrainerApp> {
   late final _studio = _Studio(widget.api);
-  int _selectedTab = 0;
+  late int _selectedTab = widget.initialTab;
   DateTime _selectedDay = _dateOnly(DateTime.now());
   String _memberFilter = _filterAll;
 
   @override
   void initState() {
     super.initState();
-    _studio.load();
+    _studio.load().then((_) {
+      final tab = widget.openMemberTab;
+      if (tab == null || !mounted || _studio.members.isEmpty) return;
+      _openMember(_studio.members.first, initialTab: tab);
+    });
   }
 
   @override
@@ -1683,12 +1700,13 @@ class _TrainerAppState extends State<TrainerApp> {
     );
   }
 
-  void _openMember(_Member member) {
+  void _openMember(_Member member, {int initialTab = 0}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => _MemberDetailScreen(
           studio: _studio,
           memberId: member.id,
+          initialTab: initialTab,
           onPlanLesson: (current) =>
               _addAppointment(day: _dateOnly(DateTime.now()), member: current),
           onSetStatus: _setMemberStatus,

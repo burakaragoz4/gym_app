@@ -13,6 +13,11 @@ import 'trainer_app.dart';
 /// on built-in sample data that is never saved, and without sign-in.
 const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
+/// App Store screenshots only, on sample data: `trainer:<tab>`,
+/// `member-profile:<tab>` or `member:<tab>`. Ignored when `API_BASE_URL` is
+/// set.
+const _screenshot = String.fromEnvironment('SCREENSHOT');
+
 const _appearanceKey = 'appearance_mode';
 const _appLockKey = 'app_lock_enabled';
 const _accentKey = 'brand_accent';
@@ -111,6 +116,8 @@ class _GymAppState extends State<GymApp> {
             null => child!,
           },
           home: switch (widget.api) {
+            final InMemoryGymApi api when _screenshot.isNotEmpty =>
+              _screenshotHome(api),
             final api? => TrainerApp(api: api),
             null => const SignInGate(baseUrl: _apiBaseUrl),
           },
@@ -118,4 +125,18 @@ class _GymAppState extends State<GymApp> {
       ),
     );
   }
+}
+
+Widget _screenshotHome(InMemoryGymApi api) {
+  final [kind, tab] = [..._screenshot.split(':'), '0'].take(2).toList();
+  final index = int.tryParse(tab) ?? 0;
+  return switch (kind) {
+    'member' => MemberApp(
+      api: api,
+      account: SignedInAccount(email: 'ayse@example.com', signOut: () {}),
+      initialTab: index,
+    ),
+    'member-profile' => TrainerApp(api: api, openMemberTab: index),
+    _ => TrainerApp(api: api, initialTab: index),
+  };
 }

@@ -3,10 +3,18 @@ part of 'trainer_app.dart';
 /// The app a signed-in member sees: only their own lessons, plans and
 /// measurements. Everything is read-only except their nutrition notes.
 class MemberApp extends StatefulWidget {
-  const MemberApp({super.key, required this.api, required this.account});
+  const MemberApp({
+    super.key,
+    required this.api,
+    required this.account,
+    this.initialTab = 0,
+  });
 
   final MemberApi api;
   final SignedInAccount account;
+
+  /// Tab shown first (0 = home). Used for App Store screenshots.
+  final int initialTab;
 
   @override
   State<MemberApp> createState() => _MemberAppState();
@@ -20,7 +28,7 @@ class _MemberAppState extends State<MemberApp> {
   List<_Appointment> _lessons = const [];
   bool _loading = true;
   String? _error;
-  int _tab = 0;
+  late int _tab = widget.initialTab;
 
   @override
   void initState() {

@@ -858,9 +858,13 @@ class _MemberDetailScreen extends StatelessWidget {
     required this.onPlanLesson,
     required this.onSetStatus,
     required this.onInvite,
+    this.initialTab = 0,
   });
 
   final _Studio studio;
+
+  /// 0 = summary, 1 = workout, 2 = nutrition, 3 = measurements.
+  final int initialTab;
 
   /// Creates an invite for the member and shares it.
   final ValueChanged<_Member> onInvite;
@@ -892,6 +896,7 @@ class _MemberDetailScreen extends StatelessWidget {
   Widget _build(BuildContext context, _Member member) {
     return DefaultTabController(
       length: 4,
+      initialIndex: initialTab,
       child: Scaffold(
         backgroundColor: _canvas,
         appBar: AppBar(
