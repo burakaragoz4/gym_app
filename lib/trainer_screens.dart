@@ -225,6 +225,10 @@ class _ScheduleScreen extends StatelessWidget {
     required this.onSelectDay,
     required this.onAddAppointment,
     required this.onDeleteAppointment,
+    required this.onAddAgenda,
+    required this.onEditAgenda,
+    required this.onToggleAgenda,
+    required this.onDeleteAgenda,
   });
 
   final _Studio studio;
@@ -232,6 +236,10 @@ class _ScheduleScreen extends StatelessWidget {
   final ValueChanged<DateTime> onSelectDay;
   final VoidCallback onAddAppointment;
   final ValueChanged<_Appointment> onDeleteAppointment;
+  final VoidCallback onAddAgenda;
+  final ValueChanged<_AgendaItem> onEditAgenda;
+  final ValueChanged<_AgendaItem> onToggleAgenda;
+  final ValueChanged<_AgendaItem> onDeleteAgenda;
 
   @override
   Widget build(BuildContext context) {
@@ -244,6 +252,9 @@ class _ScheduleScreen extends StatelessWidget {
         : '${_shortDate(monday)} – ${_shortDate(sunday)}';
     final appointments = studio.appointmentsOn(selectedDay);
     final weekCount = studio.lessonCountInWeek(selectedDay);
+    final agenda = studio.agendaOn(selectedDay);
+    final hours = studio.hoursOn(selectedDay);
+    final hoursSet = studio.workingHours.isNotEmpty;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
@@ -310,6 +321,7 @@ class _ScheduleScreen extends StatelessWidget {
                     selected: day == selectedDay,
                     isToday: day == today,
                     hasLessons: studio.appointmentsOn(day).isNotEmpty,
+                    dayOff: hoursSet && studio.hoursOn(day) == null,
                     onTap: () => onSelectDay(day),
                   ),
                 ),
@@ -349,6 +361,33 @@ class _ScheduleScreen extends StatelessWidget {
               ),
           ],
         ),
+        if (hoursSet) ...[
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(
+                hours == null
+                    ? Icons.event_busy_outlined
+                    : Icons.access_time_rounded,
+                size: 16,
+                color: _muted,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  hours == null
+                      ? 'Çalışma dışı gün'
+                      : 'Çalışma saatleri ${hours.start}–${hours.end}',
+                  style: const TextStyle(
+                    color: _muted,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 14),
         if (appointments.isEmpty)
           _EmptyScheduleCard(onAddAppointment: onAddAppointment)
@@ -382,6 +421,62 @@ class _ScheduleScreen extends StatelessWidget {
             text: 'Ders akışını görmek veya dersi silmek için karta dokun.',
           ),
         ],
+        const SizedBox(height: 24),
+        _SectionHeader(
+          title: 'Yapılacaklar ve notlar',
+          actionLabel: 'Ekle',
+          onAction: onAddAgenda,
+        ),
+        const SizedBox(height: 10),
+        if (agenda.isEmpty)
+          Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(17),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onAddAgenda,
+              child: const Padding(
+                padding: EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Icon(Icons.add_task_rounded, color: _muted, size: 20),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Bu güne yapılacak iş ya da not ekle',
+                        style: TextStyle(color: _muted, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(17),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                children: [
+                  for (final (index, item) in agenda.indexed) ...[
+                    if (index > 0)
+                      const Divider(height: 1, color: _line, indent: 52),
+                    _AgendaRow(
+                      item: item,
+                      onToggle: () => onToggleAgenda(item),
+                      onTap: () => onEditAgenda(item),
+                      onDelete: () => onDeleteAgenda(item),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         const SizedBox(height: 18),
         if (studio.isDemo) _previewFooter,
       ],
@@ -544,9 +639,17 @@ class _MembersScreenState extends State<_MembersScreen> {
 }
 
 class _ProfileScreen extends StatelessWidget {
-  const _ProfileScreen({required this.studio});
+  const _ProfileScreen({required this.studio, required this.onEditHours});
 
   final _Studio studio;
+  final VoidCallback onEditHours;
+
+  String get _hoursSummary {
+    final hours = studio.workingHours;
+    if (hours.isEmpty) return 'Ayarlanmadı';
+    final days = hours.keys.toList()..sort();
+    return '${days.length} gün · ${days.map((day) => _weekdayShort[day - 1]).join(', ')}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -626,6 +729,34 @@ class _ProfileScreen extends StatelessWidget {
         const SizedBox(height: 22),
         const _SectionHeader(title: 'Ayarlar'),
         const SizedBox(height: 12),
+        Container(
+          margin: const EdgeInsets.only(bottom: 9),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(17),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              onTap: onEditHours,
+              leading: const Icon(Icons.schedule_rounded, color: _ink),
+              title: const Text(
+                'Çalışma saatleri',
+                style: TextStyle(
+                  color: _ink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                _hoursSummary,
+                style: const TextStyle(color: _muted, fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded, color: _muted),
+            ),
+          ),
+        ),
         const _ProfileMenuTile(
           icon: Icons.notifications_none_rounded,
           title: 'Bildirim tercihleri',
@@ -1234,18 +1365,26 @@ class _DayChip extends StatelessWidget {
     required this.isToday,
     required this.hasLessons,
     required this.onTap,
+    this.dayOff = false,
   });
 
   final DateTime date;
   final bool selected;
   final bool isToday;
   final bool hasLessons;
+
+  /// Shown faded: the trainer does not work this weekday.
+  final bool dayOff;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? _ink : Colors.white,
+      color: selected
+          ? _ink
+          : dayOff
+          ? Colors.white.withValues(alpha: 0.45)
+          : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: isToday && !selected
@@ -2164,6 +2303,80 @@ class _DietDayCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 shape: const RoundedRectangleBorder(),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AgendaRow extends StatelessWidget {
+  const _AgendaRow({
+    required this.item,
+    required this.onToggle,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final _AgendaItem item;
+  final VoidCallback onToggle;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final details = [?item.time, if (item.note.isNotEmpty) item.note];
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+        child: Row(
+          children: [
+            Checkbox(
+              value: item.done,
+              onChanged: (_) => onToggle(),
+              activeColor: _ink,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(5),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      style: TextStyle(
+                        color: item.done ? _muted : _ink,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        decoration: item.done
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                    ),
+                    if (details.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        details.join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: _muted, fontSize: 12),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: onDelete,
+              tooltip: 'Sil',
+              icon: const Icon(Icons.close_rounded, size: 20),
+              color: _muted,
             ),
           ],
         ),

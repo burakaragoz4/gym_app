@@ -29,6 +29,10 @@ Trainer API — every request needs `Authorization: Bearer <TRAINER_API_TOKEN>`:
 | `PUT /v1/members/{id}/nutrition-notes` | Set allergy / nutrition notes (`notes`) |
 | `POST /v1/members/{id}/measurements` | Add a measurement (`measured_on`, `values`) |
 | `DELETE /v1/measurements/{id}` | Remove a measurement |
+| `GET` / `PUT /v1/working-hours` | Weekly working hours: `[{weekday, starts_at, ends_at}]`, weekday 1 = Monday; PUT replaces the week (`{"days": [...]}`), a missing weekday is a day off |
+| `GET /v1/agenda?from=&to=` | To-dos and notes dated in the given range (`YYYY-MM-DD`, max 62 days) |
+| `POST /v1/agenda` | Add an item (`on_date`, `title`, optional `time_of_day`, `note`, `done`) |
+| `PUT` / `DELETE /v1/agenda/{id}` | Replace or remove an item |
 | `GET /v1/lessons?from=&to=` | Lessons starting in the given UTC range (max 62 days) |
 | `POST /v1/lessons` | Create a lesson (`member_id`, `starts_at`, `duration_minutes`, `lesson_type`, optional `note`, `workout_day_id`) |
 | `DELETE /v1/lessons/{id}` | Remove a lesson |

@@ -9,6 +9,12 @@ class InMemoryGymApi implements GymApi {
 
   final List<ApiMember> _members = [];
   final List<ApiLesson> _lessons = [];
+  List<ApiWorkingDay> _workingHours = [
+    for (var weekday = 1; weekday <= 5; weekday++)
+      ApiWorkingDay(weekday: weekday, startsAt: '09:00', endsAt: '18:00'),
+    const ApiWorkingDay(weekday: 6, startsAt: '10:00', endsAt: '14:00'),
+  ];
+  final List<ApiAgendaItem> _agenda = [];
 
   /// Member id to mutable diet state (the DTO fields are final).
   final Map<String, String> _notes = {};
@@ -211,6 +217,25 @@ class InMemoryGymApi implements GymApi {
     lesson(3, 10, 0, mert, 'Özel ders', 45, mertNote, day: mertDay);
     lesson(3, 11, 30, can, 'Kişisel antrenman', 60, canNote);
     lesson(4, 14, 30, elif, 'Tanışma', 30, elifNote);
+
+    final day = DateTime(today.year, today.month, today.day);
+    _agenda.addAll([
+      ApiAgendaItem(
+        id: _id('a'),
+        date: day,
+        timeOfDay: '13:00',
+        title: 'Salon ekipman kontrolü',
+        note: 'Kablo makinesinin teli',
+        done: false,
+      ),
+      ApiAgendaItem(
+        id: _id('a'),
+        date: day,
+        title: 'Elif için başlangıç programını hazırla',
+        note: '',
+        done: false,
+      ),
+    ]);
   }
 
   ApiMember _member(String id) => _members.firstWhere(
@@ -473,6 +498,78 @@ class InMemoryGymApi implements GymApi {
     );
     _member(memberId).measurements.insert(0, measurement);
     return measurement;
+  }
+
+  @override
+  Future<List<ApiWorkingDay>> workingHours() async => [..._workingHours];
+
+  @override
+  Future<List<ApiWorkingDay>> setWorkingHours(List<ApiWorkingDay> days) async {
+    _workingHours = [...days]..sort((a, b) => a.weekday.compareTo(b.weekday));
+    return [..._workingHours];
+  }
+
+  @override
+  Future<List<ApiAgendaItem>> agenda(DateTime from, DateTime to) async {
+    final items = _agenda
+        .where((item) => !item.date.isBefore(from) && item.date.isBefore(to))
+        .toList();
+    items.sort((a, b) {
+      final byDate = a.date.compareTo(b.date);
+      if (byDate != 0) return byDate;
+      if (a.timeOfDay == null) return b.timeOfDay == null ? 0 : 1;
+      if (b.timeOfDay == null) return -1;
+      return a.timeOfDay!.compareTo(b.timeOfDay!);
+    });
+    return items;
+  }
+
+  @override
+  Future<ApiAgendaItem> createAgendaItem({
+    required DateTime date,
+    required String title,
+    String note = '',
+    String? timeOfDay,
+    bool done = false,
+  }) async {
+    final item = ApiAgendaItem(
+      id: _id('a'),
+      date: date,
+      timeOfDay: timeOfDay,
+      title: title,
+      note: note,
+      done: done,
+    );
+    _agenda.add(item);
+    return item;
+  }
+
+  @override
+  Future<ApiAgendaItem> updateAgendaItem(
+    String id, {
+    required DateTime date,
+    required String title,
+    required String note,
+    required String? timeOfDay,
+    required bool done,
+  }) async {
+    final index = _agenda.indexWhere((item) => item.id == id);
+    if (index < 0) throw _notFound;
+    return _agenda[index] = ApiAgendaItem(
+      id: id,
+      date: date,
+      timeOfDay: timeOfDay,
+      title: title,
+      note: note,
+      done: done,
+    );
+  }
+
+  @override
+  Future<void> deleteAgendaItem(String id) async {
+    final before = _agenda.length;
+    _agenda.removeWhere((item) => item.id == id);
+    if (_agenda.length == before) throw _notFound;
   }
 
   @override

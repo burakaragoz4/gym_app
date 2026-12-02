@@ -477,12 +477,16 @@ class _AddMeasurementDialogState extends State<_AddMeasurementDialog> {
 
 class _RemindersSheet extends StatelessWidget {
   const _RemindersSheet({
+    required this.agenda,
+    required this.onOpenAgenda,
     required this.lessons,
     required this.members,
     required this.onOpenLesson,
     required this.onOpenMember,
   });
 
+  final List<_AgendaItem> agenda;
+  final ValueChanged<_AgendaItem> onOpenAgenda;
   final List<_Appointment> lessons;
   final List<_Member> members;
   final ValueChanged<_Appointment> onOpenLesson;
@@ -511,7 +515,7 @@ class _RemindersSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            if (lessons.isEmpty && members.isEmpty)
+            if (lessons.isEmpty && members.isEmpty && agenda.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 18),
                 child: Center(
@@ -526,6 +530,15 @@ class _RemindersSheet extends StatelessWidget {
                 child: ListView(
                   shrinkWrap: true,
                   children: [
+                    for (final item in agenda)
+                      _ReminderTile(
+                        icon: Icons.check_box_outline_blank_rounded,
+                        title: item.time == null
+                            ? item.title
+                            : '${item.time} · ${item.title}',
+                        detail: 'Bugün yapılacak',
+                        onTap: () => onOpenAgenda(item),
+                      ),
                     for (final lesson in lessons)
                       _ReminderTile(
                         icon: Icons.schedule_rounded,
@@ -816,6 +829,9 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
 
   bool get _slotTaken => widget.studio.isSlotTaken(_day, _timeLabel(_time));
 
+  bool get _outsideHours =>
+      widget.studio.isOutsideWorkingHours(_day, _time, _duration);
+
   @override
   void dispose() {
     _noteController.dispose();
@@ -945,6 +961,25 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
               ),
             ],
           ),
+          if (_outsideHours && !_slotTaken)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: 4),
+              child: Text(
+                switch (widget.studio.hoursOn(_day)) {
+                  null =>
+                    'Bu gün çalışma saatlerin dışında; yine de '
+                        'ekleyebilirsin.',
+                  final hours =>
+                    'Çalışma saatlerin (${hours.start}–${hours.end}) dışında; '
+                        'yine de ekleyebilirsin.',
+                },
+                style: const TextStyle(
+                  color: Color(0xFF9A6A1F),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           if (_slotTaken)
             const Padding(
               padding: EdgeInsets.only(top: 8, left: 4),
@@ -1534,6 +1569,370 @@ class _NutritionNotesSheetState extends State<_NutritionNotesSheet> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// What the agenda form returns: an item to save, or a request to delete.
+typedef _AgendaResult = ({bool delete, _AgendaItem? item});
+
+/// Creates or edits a to-do / note on [date].
+class _AgendaSheet extends StatefulWidget {
+  const _AgendaSheet({required this.date, this.initial});
+
+  final DateTime date;
+  final _AgendaItem? initial;
+
+  @override
+  State<_AgendaSheet> createState() => _AgendaSheetState();
+}
+
+class _AgendaSheetState extends State<_AgendaSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final _titleController = TextEditingController(
+    text: widget.initial?.title,
+  );
+  late final _noteController = TextEditingController(
+    text: widget.initial?.note,
+  );
+  late DateTime _date = widget.initial?.date ?? widget.date;
+  late TimeOfDay? _time = _MealSheetState._parseTime(widget.initial?.time);
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final today = _dateOnly(DateTime.now());
+    final first = _addDays(today, -365);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date.isBefore(first) ? first : _date,
+      firstDate: first,
+      lastDate: _addDays(today, 365),
+    );
+    if (picked == null) return;
+    setState(() {
+      _date = _dateOnly(picked);
+    });
+  }
+
+  Future<void> _pickTime() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _time ?? const TimeOfDay(hour: 12, minute: 0),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null) return;
+    setState(() {
+      _time = picked;
+    });
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    final time = _time;
+    final _AgendaResult result = (
+      delete: false,
+      item: _AgendaItem(
+        date: _date,
+        title: _titleController.text.trim(),
+        note: _noteController.text.trim(),
+        time: time == null ? null : _timeLabel(time),
+        done: widget.initial?.done ?? false,
+      ),
+    );
+    Navigator.of(context).pop(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.initial != null;
+    final time = _time;
+
+    return Form(
+      key: _formKey,
+      child: _FormSheet(
+        title: editing ? 'Yapılacağı düzenle' : 'Yapılacak ya da not ekle',
+        submitLabel: editing ? 'Kaydet' : 'Ekle',
+        onSubmit: _submit,
+        children: [
+          TextFormField(
+            controller: _titleController,
+            autofocus: !editing,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              labelText: 'Başlık',
+              hintText: 'Örn. Ekipman siparişi ver',
+              prefixIcon: Icon(Icons.task_alt_rounded),
+            ),
+            validator: (value) =>
+                (value?.trim() ?? '').isEmpty ? 'Başlık gerekli' : null,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: _PickerField(
+                  icon: Icons.event_rounded,
+                  label: 'Gün',
+                  value: _relativeDay(_date) == _longDate(_date)
+                      ? '${_shortDate(_date)} ${_weekdayShort[_date.weekday - 1]}'
+                      : '${_relativeDay(_date)}, ${_shortDate(_date)}',
+                  onTap: _pickDate,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: _PickerField(
+                  icon: Icons.schedule_rounded,
+                  label: 'Saat',
+                  value: time == null ? 'Yok' : _timeLabel(time),
+                  onTap: _pickTime,
+                ),
+              ),
+            ],
+          ),
+          if (time != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => setState(() {
+                  _time = null;
+                }),
+                style: TextButton.styleFrom(foregroundColor: _muted),
+                child: const Text('Saati kaldır'),
+              ),
+            ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _noteController,
+            textCapitalization: TextCapitalization.sentences,
+            minLines: 2,
+            maxLines: 6,
+            maxLength: 2000,
+            scrollPadding: const EdgeInsets.all(28),
+            decoration: const InputDecoration(
+              labelText: 'Not (isteğe bağlı)',
+              alignLabelWithHint: true,
+              counterText: '',
+            ),
+          ),
+          if (editing)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () {
+                  const _AgendaResult result = (delete: true, item: null);
+                  Navigator.of(context).pop(result);
+                },
+                icon: const Icon(Icons.delete_outline_rounded, size: 19),
+                label: const Text('Sil'),
+                style: TextButton.styleFrom(foregroundColor: _danger),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Edits the weekly working hours and pops the new week.
+class _WorkingHoursSheet extends StatefulWidget {
+  const _WorkingHoursSheet({required this.initial});
+
+  final Map<int, _Hours> initial;
+
+  @override
+  State<_WorkingHoursSheet> createState() => _WorkingHoursSheetState();
+}
+
+class _WorkingHoursSheetState extends State<_WorkingHoursSheet> {
+  static const _defaultWeekday = (start: '09:00', end: '18:00');
+  static const _defaultWeekend = (start: '10:00', end: '14:00');
+
+  /// Every weekday keeps its last hours even while switched off, so turning a
+  /// day back on restores them.
+  late final Map<int, _Hours> _hours = {
+    for (var weekday = 1; weekday <= 7; weekday++)
+      weekday:
+          widget.initial[weekday] ??
+          (weekday <= 5 ? _defaultWeekday : _defaultWeekend),
+  };
+  late final Set<int> _working = widget.initial.isEmpty
+      ? {1, 2, 3, 4, 5}
+      : widget.initial.keys.toSet();
+
+  bool _valid(_Hours hours) => hours.end.compareTo(hours.start) > 0;
+
+  bool get _allValid => _working.every((weekday) => _valid(_hours[weekday]!));
+
+  Future<void> _pick(int weekday, {required bool start}) async {
+    final hours = _hours[weekday]!;
+    final current = _MealSheetState._parseTime(
+      start ? hours.start : hours.end,
+    )!;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: current,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null) return;
+    final label = _timeLabel(picked);
+    setState(() {
+      _hours[weekday] = start
+          ? (start: label, end: hours.end)
+          : (start: hours.start, end: label);
+    });
+  }
+
+  /// Copies [weekday]'s hours to the other days of the same group
+  /// (weekdays or weekend) and switches them on.
+  void _copyToGroup(int weekday) {
+    final group = weekday <= 5 ? [1, 2, 3, 4, 5] : [6, 7];
+    setState(() {
+      for (final day in group) {
+        _hours[day] = _hours[weekday]!;
+        _working.add(day);
+      }
+    });
+  }
+
+  void _submit() {
+    if (!_allValid) return;
+    Navigator.of(context).pop({
+      for (final weekday in _working.toList()..sort())
+        weekday: _hours[weekday]!,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _FormSheet(
+      title: 'Çalışma saatleri',
+      subtitle: 'Kapalı günler programda soluk görünür.',
+      submitLabel: 'Kaydet',
+      onSubmit: _allValid ? _submit : null,
+      children: [
+        for (var weekday = 1; weekday <= 7; weekday++) ...[
+          if (weekday == 6) const _FieldLabel('Hafta sonu'),
+          if (weekday == 1) const _FieldLabel('Hafta içi'),
+          _WorkingDayRow(
+            name: _weekdayNames[weekday - 1],
+            hours: _hours[weekday]!,
+            working: _working.contains(weekday),
+            valid: _valid(_hours[weekday]!),
+            onToggle: (on) => setState(() {
+              on ? _working.add(weekday) : _working.remove(weekday);
+            }),
+            onPickStart: () => _pick(weekday, start: true),
+            onPickEnd: () => _pick(weekday, start: false),
+            onCopy: () => _copyToGroup(weekday),
+            copyLabel: weekday <= 5
+                ? 'Hafta içi tüm günlere uygula'
+                : 'Hafta sonuna uygula',
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _WorkingDayRow extends StatelessWidget {
+  const _WorkingDayRow({
+    required this.name,
+    required this.hours,
+    required this.working,
+    required this.valid,
+    required this.onToggle,
+    required this.onPickStart,
+    required this.onPickEnd,
+    required this.onCopy,
+    required this.copyLabel,
+  });
+
+  final String name;
+  final _Hours hours;
+  final bool working;
+  final bool valid;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onPickStart;
+  final VoidCallback onPickEnd;
+  final VoidCallback onCopy;
+  final String copyLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final timeStyle = TextButton.styleFrom(
+      foregroundColor: valid ? _ink : _danger,
+      backgroundColor: Colors.white,
+      visualDensity: VisualDensity.compact,
+      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+    );
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+      decoration: BoxDecoration(
+        color: _canvas,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              name,
+              style: TextStyle(
+                color: working ? _ink : _muted,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (working) ...[
+            TextButton(
+              onPressed: onPickStart,
+              style: timeStyle,
+              child: Text(hours.start),
+            ),
+            const Text('–', style: TextStyle(color: _muted)),
+            TextButton(
+              onPressed: onPickEnd,
+              style: timeStyle,
+              child: Text(hours.end),
+            ),
+            PopupMenuButton<void>(
+              tooltip: 'Kopyala',
+              icon: const Icon(Icons.more_vert_rounded, color: _muted),
+              itemBuilder: (context) => [
+                PopupMenuItem(onTap: onCopy, child: Text(copyLabel)),
+              ],
+            ),
+          ] else
+            const Padding(
+              padding: EdgeInsets.only(right: 4),
+              child: Text(
+                'Kapalı',
+                style: TextStyle(color: _muted, fontSize: 13),
+              ),
+            ),
+          Switch(value: working, onChanged: onToggle, activeTrackColor: _ink),
+        ],
+      ),
     );
   }
 }

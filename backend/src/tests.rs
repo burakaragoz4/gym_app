@@ -534,3 +534,145 @@ async fn diet_plan_can_be_edited_and_replaced_without_losing_history(db: PgPool)
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
+
+#[sqlx::test]
+async fn working_hours_replace_the_whole_week(db: PgPool) {
+    let app = test_app(db);
+
+    let (status, week) = call(&app, Method::GET, "/v1/working-hours", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(week, json!([]));
+
+    let weekdays: Vec<Value> = (1..=5)
+        .rev()
+        .map(|weekday| json!({ "weekday": weekday, "starts_at": "09:00", "ends_at": "18:00" }))
+        .chain([json!({ "weekday": 6, "starts_at": "10:00", "ends_at": "14:00" })])
+        .collect();
+    let (status, saved) = call(
+        &app,
+        Method::PUT,
+        "/v1/working-hours",
+        Some(json!({ "days": weekdays })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved[0]["weekday"], 1);
+
+    let (_, week) = call(&app, Method::GET, "/v1/working-hours", None).await;
+    let week = week.as_array().expect("week");
+    assert_eq!(week.len(), 6);
+    assert_eq!(week[5]["ends_at"], "14:00");
+
+    // Sunday off, Saturday removed too.
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        "/v1/working-hours",
+        Some(json!({ "days": [{ "weekday": 1, "starts_at": "08:00", "ends_at": "12:00" }] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, week) = call(&app, Method::GET, "/v1/working-hours", None).await;
+    assert_eq!(week.as_array().map(Vec::len), Some(1));
+
+    for bad in [
+        json!([{ "weekday": 8, "starts_at": "09:00", "ends_at": "10:00" }]),
+        json!([{ "weekday": 1, "starts_at": "10:00", "ends_at": "09:00" }]),
+        json!([{ "weekday": 1, "starts_at": "9:00", "ends_at": "10:00" }]),
+        json!([
+            { "weekday": 2, "starts_at": "09:00", "ends_at": "10:00" },
+            { "weekday": 2, "starts_at": "11:00", "ends_at": "12:00" }
+        ]),
+    ] {
+        let (status, error) = call(
+            &app,
+            Method::PUT,
+            "/v1/working-hours",
+            Some(json!({ "days": bad })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+        assert_eq!(error["error"]["code"], "validation");
+    }
+    // A rejected request leaves the saved week untouched.
+    let (_, week) = call(&app, Method::GET, "/v1/working-hours", None).await;
+    assert_eq!(week[0]["starts_at"], "08:00");
+}
+
+#[sqlx::test]
+async fn agenda_items_are_listed_by_date_and_time(db: PgPool) {
+    let app = test_app(db);
+
+    for (date, time, title) in [
+        ("2026-12-07", Value::Null, "Ekipman siparişi"),
+        ("2026-12-07", json!("14:00"), "Muhasebe"),
+        ("2026-12-07", json!("09:30"), "Salon temizliği"),
+        ("2026-12-08", Value::Null, "Yarın"),
+        ("2026-12-01", Value::Null, "Geçen hafta"),
+    ] {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            "/v1/agenda",
+            Some(json!({ "on_date": date, "time_of_day": time, "title": title })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let (status, items) = call(
+        &app,
+        Method::GET,
+        "/v1/agenda?from=2026-12-07&to=2026-12-08",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let titles: Vec<_> = items
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item["title"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(titles, ["Salon temizliği", "Muhasebe", "Ekipman siparişi"]);
+
+    let id = items[0]["id"].as_str().expect("item id");
+    let (status, updated) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/agenda/{id}"),
+        Some(json!({
+            "on_date": "2026-12-07",
+            "time_of_day": "09:30",
+            "title": "Salon temizliği",
+            "note": "Paspas",
+            "done": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["done"], true);
+    assert_eq!(updated["note"], "Paspas");
+
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/agenda",
+        Some(json!({ "on_date": "2026-12-07", "title": " " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(
+        &app,
+        Method::GET,
+        "/v1/agenda?from=2026-12-08&to=2026-12-07",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = call(&app, Method::DELETE, &format!("/v1/agenda/{id}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = call(&app, Method::DELETE, &format!("/v1/agenda/{id}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

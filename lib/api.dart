@@ -189,6 +189,64 @@ class ApiMember {
   final List<ApiMeasurement> measurements;
 }
 
+class ApiWorkingDay {
+  const ApiWorkingDay({
+    required this.weekday,
+    required this.startsAt,
+    required this.endsAt,
+  });
+
+  factory ApiWorkingDay.fromJson(Map<String, dynamic> json) => ApiWorkingDay(
+    weekday: json['weekday'] as int,
+    startsAt: json['starts_at'] as String,
+    endsAt: json['ends_at'] as String,
+  );
+
+  /// 1 = Monday ... 7 = Sunday, like [DateTime.weekday].
+  final int weekday;
+
+  /// 24-hour "HH:MM".
+  final String startsAt;
+  final String endsAt;
+
+  Map<String, Object> toJson() => {
+    'weekday': weekday,
+    'starts_at': startsAt,
+    'ends_at': endsAt,
+  };
+}
+
+class ApiAgendaItem {
+  const ApiAgendaItem({
+    required this.id,
+    required this.date,
+    required this.title,
+    required this.note,
+    required this.done,
+    this.timeOfDay,
+  });
+
+  factory ApiAgendaItem.fromJson(Map<String, dynamic> json) => ApiAgendaItem(
+    id: json['id'] as String,
+    date: DateTime.parse(json['on_date'] as String),
+    timeOfDay: json['time_of_day'] as String?,
+    title: json['title'] as String,
+    note: json['note'] as String? ?? '',
+    done: json['done'] as bool? ?? false,
+  );
+
+  final String id;
+
+  /// Local calendar date.
+  final DateTime date;
+
+  /// 24-hour "HH:MM", or null.
+  final String? timeOfDay;
+  final String title;
+  final String note;
+  final bool done;
+}
+
 class ApiLesson {
   const ApiLesson({
     required this.id,
@@ -303,6 +361,35 @@ abstract class GymApi {
   Future<void> startNewDietPlan(String memberId);
 
   Future<void> setNutritionNotes(String memberId, String notes);
+
+  /// The trainer's working days; a weekday that is missing is a day off.
+  Future<List<ApiWorkingDay>> workingHours();
+
+  /// Replaces the whole week.
+  Future<List<ApiWorkingDay>> setWorkingHours(List<ApiWorkingDay> days);
+
+  /// To-dos and notes dated in `[from, to)` (calendar dates).
+  Future<List<ApiAgendaItem>> agenda(DateTime from, DateTime to);
+
+  Future<ApiAgendaItem> createAgendaItem({
+    required DateTime date,
+    required String title,
+    String note = '',
+    String? timeOfDay,
+    bool done = false,
+  });
+
+  /// Replaces every field of the item.
+  Future<ApiAgendaItem> updateAgendaItem(
+    String id, {
+    required DateTime date,
+    required String title,
+    required String note,
+    required String? timeOfDay,
+    required bool done,
+  });
+
+  Future<void> deleteAgendaItem(String id);
 
   /// Lessons starting in `[from, to)`, soonest first.
   Future<List<ApiLesson>> lessons(DateTime from, DateTime to);
@@ -585,6 +672,97 @@ class HttpGymApi implements GymApi {
     '/v1/members/$memberId/nutrition-notes',
     body: {'notes': notes},
   );
+
+  @override
+  Future<List<ApiWorkingDay>> workingHours() async {
+    final json = await _send('GET', '/v1/working-hours') as List<dynamic>;
+    return [
+      for (final item in json)
+        ApiWorkingDay.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<List<ApiWorkingDay>> setWorkingHours(List<ApiWorkingDay> days) async {
+    final json =
+        await _send(
+              'PUT',
+              '/v1/working-hours',
+              body: {
+                'days': [for (final day in days) day.toJson()],
+              },
+            )
+            as List<dynamic>;
+    return [
+      for (final item in json)
+        ApiWorkingDay.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<List<ApiAgendaItem>> agenda(DateTime from, DateTime to) async {
+    final json =
+        await _send(
+              'GET',
+              '/v1/agenda',
+              query: {'from': _date(from), 'to': _date(to)},
+            )
+            as List<dynamic>;
+    return [
+      for (final item in json)
+        ApiAgendaItem.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  Map<String, Object?> _agendaBody(
+    DateTime date,
+    String title,
+    String note,
+    String? timeOfDay,
+    bool done,
+  ) => {
+    'on_date': _date(date),
+    'title': title,
+    'note': note,
+    'time_of_day': timeOfDay,
+    'done': done,
+  };
+
+  @override
+  Future<ApiAgendaItem> createAgendaItem({
+    required DateTime date,
+    required String title,
+    String note = '',
+    String? timeOfDay,
+    bool done = false,
+  }) async => ApiAgendaItem.fromJson(
+    await _send(
+          'POST',
+          '/v1/agenda',
+          body: _agendaBody(date, title, note, timeOfDay, done),
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<ApiAgendaItem> updateAgendaItem(
+    String id, {
+    required DateTime date,
+    required String title,
+    required String note,
+    required String? timeOfDay,
+    required bool done,
+  }) async => ApiAgendaItem.fromJson(
+    await _send(
+          'PUT',
+          '/v1/agenda/$id',
+          body: _agendaBody(date, title, note, timeOfDay, done),
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<void> deleteAgendaItem(String id) => _send('DELETE', '/v1/agenda/$id');
 
   @override
   Future<List<ApiLesson>> lessons(DateTime from, DateTime to) async {

@@ -3,6 +3,7 @@ mod diet;
 mod error;
 mod lessons;
 mod members;
+mod schedule;
 mod workouts;
 
 use std::{env, net::SocketAddr, sync::Arc};
@@ -77,6 +78,18 @@ fn app(state: AppState) -> Router {
         .route(
             "/v1/measurements/{measurement_id}",
             delete(members::delete_measurement),
+        )
+        .route(
+            "/v1/working-hours",
+            get(schedule::get_working_hours).put(schedule::put_working_hours),
+        )
+        .route(
+            "/v1/agenda",
+            get(schedule::list_agenda).post(schedule::create_agenda),
+        )
+        .route(
+            "/v1/agenda/{item_id}",
+            put(schedule::update_agenda).delete(schedule::delete_agenda),
         )
         .route("/v1/lessons", get(lessons::list).post(lessons::create))
         .route("/v1/lessons/{lesson_id}", delete(lessons::delete))

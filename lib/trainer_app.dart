@@ -755,6 +755,49 @@ class _Member {
   bool get isPassive => status == 'Pasif';
 }
 
+/// Working hours of one weekday, 24-hour "HH:MM".
+typedef _Hours = ({String start, String end});
+
+class _AgendaItem {
+  const _AgendaItem({
+    required this.date,
+    required this.title,
+    this.note = '',
+    this.time,
+    this.done = false,
+    this.id = '',
+  });
+
+  factory _AgendaItem.fromApi(ApiAgendaItem item) => _AgendaItem(
+    id: item.id,
+    date: _dateOnly(item.date),
+    title: item.title,
+    note: item.note,
+    time: item.timeOfDay,
+    done: item.done,
+  );
+
+  /// Empty until the item is saved.
+  final String id;
+  final DateTime date;
+  final String title;
+  final String note;
+
+  /// 24-hour "HH:MM", or null.
+  final String? time;
+  final bool done;
+}
+
+/// Orders agenda items like the backend: by time, untimed last.
+int _compareAgenda(_AgendaItem a, _AgendaItem b) {
+  if (a.time == null) return b.time == null ? 0 : 1;
+  if (b.time == null) return -1;
+  return a.time!.compareTo(b.time!);
+}
+
+int _minutesOf(String time) =>
+    int.parse(time.substring(0, 2)) * 60 + int.parse(time.substring(3));
+
 class _Appointment {
   const _Appointment({
     required this.id,
@@ -814,7 +857,11 @@ class _Studio extends ChangeNotifier {
 
   final List<_Member> members = [];
   final Map<DateTime, List<_Appointment>> _schedule = {};
+  final Map<DateTime, List<_AgendaItem>> _agenda = {};
   final Set<DateTime> _loadedWeeks = {};
+
+  /// Weekday (1 = Monday) to working hours; a missing weekday is a day off.
+  final Map<int, _Hours> workingHours = {};
 
   /// True when running on built-in sample data that is never saved.
   bool get isDemo => _api is InMemoryGymApi;
@@ -831,7 +878,15 @@ class _Studio extends ChangeNotifier {
       members
         ..clear()
         ..addAll(details.map(_Member.fromApi));
+      final hours = await _api.workingHours();
+      workingHours
+        ..clear()
+        ..addAll({
+          for (final day in hours)
+            day.weekday: (start: day.startsAt, end: day.endsAt),
+        });
       _schedule.clear();
+      _agenda.clear();
       _loadedWeeks.clear();
       await _loadWeeks(_mondayOf(DateTime.now()), _initialWeeks);
     } on ApiException catch (error) {
@@ -842,9 +897,19 @@ class _Studio extends ChangeNotifier {
   }
 
   Future<void> _loadWeeks(DateTime monday, int count) async {
-    final lessons = await _api.lessons(monday, _addDays(monday, 7 * count));
+    final end = _addDays(monday, 7 * count);
+    final (lessons, agenda) = await (
+      _api.lessons(monday, end),
+      _api.agenda(monday, end),
+    ).wait;
     for (var day = 0; day < 7 * count; day++) {
       _schedule.remove(_addDays(monday, day));
+      _agenda.remove(_addDays(monday, day));
+    }
+    for (final item in agenda) {
+      _agenda
+          .putIfAbsent(_dateOnly(item.date), () => [])
+          .add(_AgendaItem.fromApi(item));
     }
     for (var week = 0; week < count; week++) {
       _loadedWeeks.add(_addDays(monday, 7 * week));
@@ -861,6 +926,88 @@ class _Studio extends ChangeNotifier {
     final monday = _mondayOf(day);
     if (_loadedWeeks.contains(monday)) return;
     await _loadWeeks(monday, 1);
+    notifyListeners();
+  }
+
+  /// Working hours of [day], or null on a day off.
+  _Hours? hoursOn(DateTime day) => workingHours[day.weekday];
+
+  /// True when working hours are set and the lesson falls outside them.
+  bool isOutsideWorkingHours(DateTime day, TimeOfDay start, int minutes) {
+    if (workingHours.isEmpty) return false;
+    final hours = hoursOn(day);
+    if (hours == null) return true;
+    final from = start.hour * 60 + start.minute;
+    return from < _minutesOf(hours.start) ||
+        from + minutes > _minutesOf(hours.end);
+  }
+
+  List<_AgendaItem> agendaOn(DateTime day) =>
+      _agenda[_dateOnly(day)] ?? const [];
+
+  /// Today's agenda items that are not done yet.
+  List<_AgendaItem> openAgendaToday() =>
+      agendaOn(DateTime.now()).where((item) => !item.done).toList();
+
+  Future<void> setWorkingHours(Map<int, _Hours> week) async {
+    final saved = await _api.setWorkingHours([
+      for (final entry in week.entries)
+        ApiWorkingDay(
+          weekday: entry.key,
+          startsAt: entry.value.start,
+          endsAt: entry.value.end,
+        ),
+    ]);
+    workingHours
+      ..clear()
+      ..addAll({
+        for (final day in saved)
+          day.weekday: (start: day.startsAt, end: day.endsAt),
+      });
+    notifyListeners();
+  }
+
+  void _putAgenda(_AgendaItem item) {
+    _agenda.putIfAbsent(item.date, () => [])
+      ..add(item)
+      ..sort(_compareAgenda);
+  }
+
+  Future<_AgendaItem> addAgendaItem(_AgendaItem draft) async {
+    final item = _AgendaItem.fromApi(
+      await _api.createAgendaItem(
+        date: draft.date,
+        title: draft.title,
+        note: draft.note,
+        timeOfDay: draft.time,
+        done: draft.done,
+      ),
+    );
+    _putAgenda(item);
+    notifyListeners();
+    return item;
+  }
+
+  /// Saves [updated] over [old] (same id); the date may change.
+  Future<void> updateAgendaItem(_AgendaItem old, _AgendaItem updated) async {
+    final saved = _AgendaItem.fromApi(
+      await _api.updateAgendaItem(
+        old.id,
+        date: updated.date,
+        title: updated.title,
+        note: updated.note,
+        timeOfDay: updated.time,
+        done: updated.done,
+      ),
+    );
+    _agenda[old.date]?.removeWhere((item) => item.id == old.id);
+    _putAgenda(saved);
+    notifyListeners();
+  }
+
+  Future<void> removeAgendaItem(_AgendaItem item) async {
+    await _api.deleteAgendaItem(item.id);
+    _agenda[item.date]?.removeWhere((entry) => entry.id == item.id);
     notifyListeners();
   }
 
@@ -1235,6 +1382,11 @@ class _TrainerAppState extends State<TrainerApp> {
               onSelectDay: _selectDay,
               onAddAppointment: () => _addAppointment(day: _selectedDay),
               onDeleteAppointment: _deleteAppointment,
+              onAddAgenda: () =>
+                  _editAgenda(_AgendaItem(date: _selectedDay, title: '')),
+              onEditAgenda: _editAgenda,
+              onToggleAgenda: _toggleAgenda,
+              onDeleteAgenda: _deleteAgenda,
             ),
             _MembersScreen(
               studio: _studio,
@@ -1245,7 +1397,7 @@ class _TrainerAppState extends State<TrainerApp> {
               onAddMember: _addMember,
               onOpenMember: _openMember,
             ),
-            _ProfileScreen(studio: _studio),
+            _ProfileScreen(studio: _studio, onEditHours: _editWorkingHours),
           ],
         ),
       ),
@@ -1370,6 +1522,68 @@ class _TrainerAppState extends State<TrainerApp> {
     );
   }
 
+  /// Opens the agenda form; an item with an empty id is created.
+  Future<void> _editAgenda(_AgendaItem item) async {
+    final isNew = item.id.isEmpty;
+    final result = await _showFormSheet<_AgendaResult>(
+      context,
+      _AgendaSheet(initial: isNew ? null : item, date: item.date),
+    );
+    if (result == null || !mounted) return;
+    switch (result) {
+      case (delete: true, item: _):
+        await _deleteAgenda(item);
+      case (delete: false, item: final draft?):
+        await _guard(
+          context,
+          () => isNew
+              ? _studio.addAgendaItem(draft)
+              : _studio.updateAgendaItem(item, draft),
+        );
+      default:
+        break;
+    }
+  }
+
+  Future<void> _toggleAgenda(_AgendaItem item) => _guard(
+    context,
+    () => _studio.updateAgendaItem(
+      item,
+      _AgendaItem(
+        date: item.date,
+        title: item.title,
+        note: item.note,
+        time: item.time,
+        done: !item.done,
+      ),
+    ),
+  );
+
+  Future<void> _deleteAgenda(_AgendaItem item) async {
+    final removed = await _guard(context, () async {
+      await _studio.removeAgendaItem(item);
+      return true;
+    });
+    if (removed != true || !mounted) return;
+    _notify(
+      '${item.title} silindi.',
+      onUndo: () => _guard(context, () => _studio.addAgendaItem(item)),
+    );
+  }
+
+  Future<void> _editWorkingHours() async {
+    final week = await _showFormSheet<Map<int, _Hours>>(
+      context,
+      _WorkingHoursSheet(initial: _studio.workingHours),
+    );
+    if (week == null || !mounted) return;
+    final saved = await _guard(context, () async {
+      await _studio.setWorkingHours(week);
+      return true;
+    });
+    if (saved == true && mounted) _notify('Çalışma saatleri kaydedildi.');
+  }
+
   void _showLesson(_Appointment appointment) {
     _showAppointmentDetails(
       context,
@@ -1414,6 +1628,11 @@ class _TrainerAppState extends State<TrainerApp> {
       context,
       Builder(
         builder: (sheetContext) => _RemindersSheet(
+          agenda: _studio.openAgendaToday(),
+          onOpenAgenda: (item) {
+            Navigator.of(sheetContext).pop();
+            _editAgenda(item);
+          },
           lessons: _studio.remainingToday(),
           members: _studio.membersWithoutLesson,
           onOpenLesson: (appointment) {

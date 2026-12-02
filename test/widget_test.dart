@@ -220,4 +220,102 @@ void main() {
     expect(find.text('Yulaf ve yoğurt'), findsOneWidget);
     expect(find.text('1 öğün'), findsOneWidget);
   });
+
+  testWidgets('adds, completes and deletes an agenda item on the schedule', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.calendar_month_outlined));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Yapılacaklar ve notlar'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    final add = find.text('Ekle').last;
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Başlık'),
+      'Fatura öde',
+    );
+    await tester.tap(find.text('Ekle').last);
+    await tester.pumpAndSettle();
+
+    final row = find.ancestor(
+      of: find.text('Fatura öde'),
+      matching: find.byType(InkWell),
+    );
+    expect(row, findsWidgets);
+    final checkbox = find.descendant(
+      of: row.first,
+      matching: find.byType(Checkbox),
+    );
+    await tester.ensureVisible(checkbox);
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(checkbox).value, isTrue);
+
+    await tester.tap(
+      find.descendant(of: row.first, matching: find.byTooltip('Sil')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Fatura öde'), findsNothing);
+    await tester.tap(find.text('Geri al'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fatura öde'), findsOneWidget);
+  });
+
+  testWidgets('working hours mark days off and warn on late lessons', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.calendar_month_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paz'));
+    await tester.pumpAndSettle();
+    expect(find.text('Çalışma dışı gün'), findsOneWidget);
+    await tester.tap(find.text('Cmt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Çalışma saatleri 10:00–14:00'), findsOneWidget);
+
+    // Saturday 16:00 is the form's default and is after closing time.
+    await tester.tap(find.byTooltip('Ders ekle'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('dışında; yine de'), findsOneWidget);
+    await tester.tap(find.byTooltip('Kapat'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Çalışma saatleri'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cumartesi'), findsOneWidget);
+    // Turn Saturday off and save.
+    final saturday = find.ancestor(
+      of: find.text('Cumartesi'),
+      matching: find.byType(Row),
+    );
+    await tester.ensureVisible(saturday.first);
+    await tester.tap(
+      find.descendant(of: saturday.first, matching: find.byType(Switch)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Çalışma saatleri kaydedildi.'), findsOneWidget);
+    expect(find.textContaining('5 gün'), findsOneWidget);
+  });
 }

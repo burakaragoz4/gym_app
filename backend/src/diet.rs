@@ -69,7 +69,7 @@ fn clean_title(value: &str) -> Result<String, AppError> {
     Ok(value.to_owned())
 }
 
-fn is_time_of_day(value: &str) -> bool {
+pub(crate) fn is_time_of_day(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 5
         && bytes[2] == b':'
