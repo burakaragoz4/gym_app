@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -13,6 +14,7 @@ import 'trainer_app.dart';
 const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
 const _appearanceKey = 'appearance_mode';
+const _appLockKey = 'app_lock_enabled';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,24 +28,40 @@ Future<void> main() async {
   appearance.addListener(
     () => prefs.setString(_appearanceKey, appearance.mode.name),
   );
-
-  if (_apiBaseUrl.isEmpty) {
-    runApp(GymApp(api: InMemoryGymApi(), appearance: appearance));
-    return;
+  final demo = _apiBaseUrl.isEmpty;
+  if (!demo) {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
   }
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(GymApp(appearance: appearance));
+  final lock = AppLock(
+    auth: LocalDeviceAuth(),
+    enabled: prefs.getBool(_appLockKey) ?? false,
+    onEnabledChanged: (enabled) => prefs.setBool(_appLockKey, enabled),
+    isSignedIn: demo ? null : () => FirebaseAuth.instance.currentUser != null,
+  );
+
+  runApp(
+    GymApp(
+      api: demo ? InMemoryGymApi() : null,
+      appearance: appearance,
+      lock: lock,
+    ),
+  );
 }
 
 class GymApp extends StatefulWidget {
   /// Without [api] the app asks the user to sign in and talks to
   /// `API_BASE_URL` on their behalf.
-  const GymApp({super.key, this.api, this.appearance});
+  const GymApp({super.key, this.api, this.appearance, this.lock});
 
   final GymApi? api;
 
   /// Light/dark settings; a default one is created when omitted.
   final GymAppearance? appearance;
+
+  /// Face ID / passcode lock; none when omitted.
+  final AppLock? lock;
 
   @override
   State<GymApp> createState() => _GymAppState();
@@ -65,6 +83,10 @@ class _GymAppState extends State<GymApp> {
           supportedLocales: const [Locale('tr')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: palette.toTheme(),
+          builder: (context, child) => switch (widget.lock) {
+            final lock? => AppLockGate(lock: lock, child: child!),
+            null => child!,
+          },
           home: switch (widget.api) {
             final api? => TrainerApp(api: api),
             null => const SignInGate(baseUrl: _apiBaseUrl),

@@ -1,13 +1,16 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:app_links/app_links.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'demo_api.dart';
 
+part 'app_lock.dart';
 part 'design.dart';
 part 'member_app.dart';
 part 'trainer_auth.dart';

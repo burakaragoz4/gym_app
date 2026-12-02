@@ -494,6 +494,7 @@ class _MemberProfile extends StatelessWidget {
           subtitle: _appearanceLabel(context),
           onTap: () => _showAppearancePicker(context),
         ),
+        const _AppLockTile(),
         const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: () => _confirmSignOut(context),

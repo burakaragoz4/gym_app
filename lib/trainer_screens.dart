@@ -795,6 +795,7 @@ class _ProfileScreen extends StatelessWidget {
           subtitle: _appearanceLabel(context),
           onTap: () => _showAppearancePicker(context),
         ),
+        if (account != null) const _AppLockTile(),
         const _ProfileMenuTile(
           icon: Icons.help_outline_rounded,
           title: 'Yardım ve destek',

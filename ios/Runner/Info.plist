@@ -80,5 +80,7 @@
 	<!-- Deep links are handled by the app_links plugin, not by Flutter. -->
 	<key>FlutterDeepLinkingEnabled</key>
 	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Uygulama kilidini Face ID ile açmak için kullanılır. Yüz verin telefondan çıkmaz.</string>
 </dict>
 </plist>
