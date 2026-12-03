@@ -33,10 +33,21 @@ Port-forward açıkken ayrı terminalde `curl http://127.0.0.1:18080/readyz` ça
 
 ### Veri ve yedek
 
-PostgreSQL, K3s'in `local-path` storage class'ında 5 GiB persistent volume kullanır. `gym-app` namespace'ini veya PVC'yi silmek veriyi silebilir. Yedek almak için:
+PostgreSQL, K3s'in `local-path` storage class'ında 5 GiB persistent volume kullanır. `gym-app` namespace'ini veya PVC'yi silmek veriyi silebilir.
+
+Sunucuda her gün 03:30'da otomatik yedek alınır (`/var/backups/gym_app`, son 14 gün saklanır, log: `/var/log/gym_app_backup.log`). Zamanlamayı bir kez kurmak ve elle yedek almak için:
 
 ```sh
+bash deploy/k8s/install-backup-cron.sh
 bash deploy/k8s/backup-postgres.sh
+```
+
+Geri yüklemek için (mevcut veriyi yedekteki ile değiştirir):
+
+```sh
+kubectl exec -i -n gym-app statefulset/gym-app-postgres -- \
+    sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' \
+    < /var/backups/gym_app/gym_app-<zaman>.dump
 ```
 
 Yedekler hassas veri içerir; güvenli başka bir konumda da sakla. `kubectl delete namespace gym-app` komutunu yedek almadan çalıştırma.

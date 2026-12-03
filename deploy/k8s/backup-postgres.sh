@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
+# Dumps the database to BACKUP_DIR (default /var/backups/gym_app) and keeps
+# the last KEEP_DAYS days. Run daily by install-backup-cron.sh.
 set -euo pipefail
 
-cd "$(dirname "$0")/../.."
+backup_dir="${BACKUP_DIR:-/var/backups/gym_app}"
+keep_days="${KEEP_DAYS:-14}"
+export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 
-backup_dir="backups"
 mkdir -p "$backup_dir"
 chmod 700 "$backup_dir"
 umask 077
@@ -16,7 +19,16 @@ trap 'rm -f "$temporary_file"' EXIT
 kubectl exec --namespace gym-app statefulset/gym-app-postgres -- \
     sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
     > "$temporary_file"
+
+# A custom-format dump starts with "PGDMP"; anything else is a failure.
+if [ "$(head -c 5 "$temporary_file")" != "PGDMP" ]; then
+    printf 'Backup is not a valid dump\n' >&2
+    exit 1
+fi
 mv "$temporary_file" "$backup_file"
 trap - EXIT
 
-printf 'Database backup created: %s\n' "$backup_file"
+# Old backups go only after a new one succeeded.
+find "$backup_dir" -name 'gym_app-*.dump' -mtime +"$keep_days" -delete
+
+printf 'Database backup created: %s (%s)\n' "$backup_file" "$(du -h "$backup_file" | cut -f1)"
