@@ -81,6 +81,12 @@ String _homeTagline(_Studio studio, DateTime now, int seed) {
   final requests = studio.lessonRequests.length;
   final idle = studio.membersWithoutLesson;
   final active = studio.activeMembers.length;
+  // The trainer's own week: first and last working day, Monday to Friday
+  // until working hours are set.
+  final workDays = studio.workingHours.keys.toList()..sort();
+  final firstDay = workDays.firstOrNull ?? DateTime.monday;
+  final lastDay = workDays.lastOrNull ?? DateTime.friday;
+  final dayOff = workDays.isNotEmpty && !workDays.contains(now.weekday);
   final contextual = [
     if (requests > 0) '$requests ders talebi seni bekliyor.',
     if (remaining.length > 1)
@@ -89,14 +95,16 @@ String _homeTagline(_Studio studio, DateTime now, int seed) {
       'Bugünkü son ders: ${remaining.first.time} · ${remaining.first.memberName.split(' ').first}',
     if (today.isNotEmpty && remaining.isEmpty)
       'Bugünkü derslerin bitti, eline sağlık.',
-    if (today.isEmpty) 'Bugün takvim boş, plan yapma zamanı.',
+    if (dayOff) 'Bugün izin günün, dinlenmek de antrenman.',
+    if (today.isEmpty && !dayOff) 'Bugün takvim boş, plan yapma zamanı.',
     if (week > 0) 'Bu hafta $week ders planladın 💪',
     if (idle.isNotEmpty)
       '${idle[seed % idle.length].name.split(' ').first} için ders planlamayı unutma.',
     if (active > 1) '$active üyen seninle çalışıyor.',
-    if (now.weekday == DateTime.monday) 'Yeni hafta, yeni hedefler.',
-    if (now.weekday == DateTime.friday) 'Haftayı güçlü kapat.',
-    if (now.weekday >= DateTime.saturday) 'Hafta sonu da form korunur.',
+    if (now.weekday == firstDay) 'Yeni hafta, yeni hedefler.',
+    if (now.weekday == lastDay && lastDay != firstDay) 'Haftayı güçlü kapat.',
+    if (now.weekday >= DateTime.saturday && !dayOff)
+      'Hafta sonu da form korunur.',
     if (now.hour < 9) 'Erken kalkan rekoru kırar.',
     if (now.hour >= 21) 'Yarının planı bugünden.',
   ];
