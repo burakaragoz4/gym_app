@@ -402,7 +402,7 @@ class _MemberHome extends StatelessWidget {
             Expanded(
               child: _QuickAction(
                 icon: Icons.fitness_center_rounded,
-                label: 'Antrenmanım',
+                label: 'Antrenman',
                 onTap: () => onOpenTab(1),
               ),
             ),
@@ -410,7 +410,7 @@ class _MemberHome extends StatelessWidget {
             Expanded(
               child: _QuickAction(
                 icon: Icons.restaurant_menu_rounded,
-                label: 'Beslenmem',
+                label: 'Beslenme',
                 onTap: () => onOpenTab(2),
               ),
             ),
@@ -418,7 +418,7 @@ class _MemberHome extends StatelessWidget {
             Expanded(
               child: _QuickAction(
                 icon: Icons.monitor_weight_outlined,
-                label: 'Ölçümlerim',
+                label: 'Ölçümler',
                 onTap: () => onOpenTab(3),
               ),
             ),

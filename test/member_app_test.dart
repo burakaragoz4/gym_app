@@ -164,18 +164,33 @@ void main() {
     expect(find.text('Merhaba Musab'), findsOneWidget);
     expect(find.textContaining('Yarın · 10:00'), findsOneWidget);
 
-    await tester.tap(find.text('Antrenman'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Antrenman'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Göğüs press'), findsOneWidget);
     expect(find.text('Hareket ekle'), findsNothing);
     expect(find.byTooltip('Günü sil'), findsNothing);
 
-    await tester.tap(find.text('Ölçümler'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Ölçümler'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Ölçüm ekle'), findsNothing);
     expect(find.byTooltip('Ölçümü sil'), findsNothing);
 
-    await tester.tap(find.text('Beslenme'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Beslenme'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(
       find.text('Antrenörün henüz bir beslenme planı atamadı.'),

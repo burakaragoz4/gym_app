@@ -69,13 +69,12 @@ Future<void> main() async {
     );
   }
 
-  runApp(
-    GymApp(
-      api: demo ? InMemoryGymApi() : null,
-      appearance: appearance,
-      lock: lock,
-    ),
-  );
+  final demoApi = demo ? InMemoryGymApi() : null;
+  if (demoApi != null && _screenshot.isNotEmpty) {
+    await _stageScreenshot(demoApi);
+  }
+
+  runApp(GymApp(api: demoApi, appearance: appearance, lock: lock));
 }
 
 class GymApp extends StatefulWidget {
@@ -125,6 +124,18 @@ class _GymAppState extends State<GymApp> {
       ),
     );
   }
+}
+
+/// Fills the sample studio with what the store pictures should show: a
+/// trainer name and a member's pending lesson request.
+Future<void> _stageScreenshot(InMemoryGymApi api) async {
+  await api.setTrainerName('Ahmet Yücel');
+  final day = DateTime.now().add(const Duration(days: 2));
+  await api.requestLesson(
+    startsAt: DateTime(day.year, day.month, day.day, 18),
+    durationMinutes: 60,
+    note: 'Bacak günü yapalım mı?',
+  );
 }
 
 Widget _screenshotHome(InMemoryGymApi api) {
