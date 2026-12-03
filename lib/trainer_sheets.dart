@@ -23,6 +23,7 @@ void _showAppointmentDetails(
   _Appointment appointment, {
   List<_Exercise> exercises = const [],
   VoidCallback? onDelete,
+  String deleteLabel = 'Dersi sil',
 }) {
   showModalBottomSheet<void>(
     context: context,
@@ -35,6 +36,7 @@ void _showAppointmentDetails(
         appointment: appointment,
         exercises: exercises,
         onDelete: onDelete,
+        deleteLabel: deleteLabel,
       ),
     ),
   );
@@ -84,8 +86,10 @@ class _AppointmentDetailsSheet extends StatelessWidget {
     required this.appointment,
     required this.exercises,
     this.onDelete,
+    this.deleteLabel = 'Dersi sil',
   });
 
+  final String deleteLabel;
   final _Appointment appointment;
 
   /// Exercises of the training day linked to the lesson; empty if none.
@@ -292,7 +296,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                         onDelete!();
                       },
                       icon: const Icon(Icons.delete_outline_rounded, size: 19),
-                      label: const Text('Dersi sil'),
+                      label: Text(deleteLabel),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: _danger,
                         side: BorderSide(color: _line),

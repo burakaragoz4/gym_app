@@ -1649,9 +1649,12 @@ class _AppointmentCard extends StatelessWidget {
     required this.appointment,
     this.exercises = const [],
     this.onDelete,
+    this.deleteLabel = 'Dersi sil',
     this.dimmed = false,
     this.label,
   });
+
+  final String deleteLabel;
 
   /// Shown before the title, e.g. "Yarın", when lessons of several days
   /// are listed together.
@@ -1677,6 +1680,7 @@ class _AppointmentCard extends StatelessWidget {
             appointment,
             exercises: exercises,
             onDelete: onDelete,
+            deleteLabel: deleteLabel,
           ),
           borderRadius: BorderRadius.circular(19),
           child: Padding(

@@ -95,6 +95,7 @@ fn app(state: AppState) -> Router {
             "/v1/measurements/{measurement_id}",
             delete(members::delete_measurement),
         )
+        .route("/v1/me/lessons/{lesson_id}/cancel", post(me::cancel_lesson))
         .route(
             "/v1/me/lesson-requests",
             get(requests::list_mine).post(requests::create),

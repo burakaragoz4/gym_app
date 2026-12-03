@@ -329,6 +329,7 @@ class ApiNotificationPrefs {
     required this.reminders,
     required this.reminderMinutes,
     required this.lessonRequests,
+    this.memberUpdates = true,
   });
 
   factory ApiNotificationPrefs.fromJson(Map<String, dynamic> json) =>
@@ -337,7 +338,11 @@ class ApiNotificationPrefs {
         reminders: json['reminders'] as bool,
         reminderMinutes: json['reminder_minutes'] as int,
         lessonRequests: json['lesson_requests'] as bool,
+        memberUpdates: json['member_updates'] as bool? ?? true,
       );
+
+  /// Trainers: members changing their own notes.
+  final bool memberUpdates;
 
   /// Members: new, cancelled and answered lessons.
   final bool lessonUpdates;
@@ -354,11 +359,13 @@ class ApiNotificationPrefs {
     bool? reminders,
     int? reminderMinutes,
     bool? lessonRequests,
+    bool? memberUpdates,
   }) => ApiNotificationPrefs(
     lessonUpdates: lessonUpdates ?? this.lessonUpdates,
     reminders: reminders ?? this.reminders,
     reminderMinutes: reminderMinutes ?? this.reminderMinutes,
     lessonRequests: lessonRequests ?? this.lessonRequests,
+    memberUpdates: memberUpdates ?? this.memberUpdates,
   );
 
   Map<String, dynamic> toJson() => {
@@ -366,6 +373,7 @@ class ApiNotificationPrefs {
     'reminders': reminders,
     'reminder_minutes': reminderMinutes,
     'lesson_requests': lessonRequests,
+    'member_updates': memberUpdates,
   };
 }
 
@@ -601,7 +609,14 @@ abstract class MemberApi {
 
   /// Takes back a request that has not been answered yet.
   Future<void> withdrawLessonRequest(String id);
+
+  /// Cancels one of the caller's lessons; throws `too_late_to_cancel`
+  /// within [memberCancelNotice] of the start.
+  Future<void> cancelMyLesson(String id);
 }
+
+/// How long before a lesson members can still cancel it themselves.
+const memberCancelNotice = Duration(hours: 12);
 
 /// Returns the current sign-in token; `refresh` forces a new one.
 typedef TokenSource = Future<String> Function({bool refresh});
@@ -687,6 +702,8 @@ class HttpGymApi implements GymApi, MemberApi {
 
   static const _messages = {
     'lesson_time_conflict': 'Bu saatte başka bir ders var.',
+    'too_late_to_cancel':
+        'Derse 12 saatten az kaldı. İptal için antrenörünle konuş.',
     'too_many_requests':
         'En fazla 3 bekleyen talebin olabilir. Yanıtlanmasını bekle.',
     'not_found': 'Kayıt bulunamadı. Listeyi yenileyip tekrar dene.',
@@ -1257,6 +1274,10 @@ class HttpGymApi implements GymApi, MemberApi {
         )
         as Map<String, dynamic>,
   );
+
+  @override
+  Future<void> cancelMyLesson(String id) =>
+      _send('POST', '/v1/me/lessons/$id/cancel');
 
   @override
   Future<void> withdrawLessonRequest(String id) =>

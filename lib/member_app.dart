@@ -141,6 +141,39 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _cancelLesson(_Appointment lesson) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ders iptal edilsin mi?'),
+        content: Text(
+          '${_relativeDay(lesson.day)} ${lesson.time} dersin iptal edilecek '
+          've antrenörüne bildirilecek.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: _danger),
+            child: const Text('İptal et'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final done = await _guard(context, () async {
+      await widget.api.cancelMyLesson(lesson.id);
+      return true;
+    });
+    if (done == true && mounted) {
+      await _load();
+      if (mounted) _showSnack(context, 'Dersin iptal edildi.');
+    }
+  }
+
   Future<void> _withdraw(ApiLessonRequest request) async {
     final done = await _guard(context, () async {
       await widget.api.withdrawLessonRequest(request.id);
@@ -200,6 +233,7 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
         requests: _requests,
         onRequest: _durations == null ? null : _requestLesson,
         onWithdraw: _withdraw,
+        onCancelLesson: _cancelLesson,
         exercisesFor: _exercisesFor,
         onOpenTab: (tab) => setState(() => _tab = tab),
       ),
@@ -275,6 +309,7 @@ class _MemberHome extends StatelessWidget {
     required this.requests,
     required this.onRequest,
     required this.onWithdraw,
+    required this.onCancelLesson,
     required this.exercisesFor,
     required this.onOpenTab,
   });
@@ -286,6 +321,7 @@ class _MemberHome extends StatelessWidget {
   /// Null when the server cannot take requests.
   final VoidCallback? onRequest;
   final ValueChanged<ApiLessonRequest> onWithdraw;
+  final ValueChanged<_Appointment> onCancelLesson;
   final List<_Exercise> Function(_Appointment) exercisesFor;
   final ValueChanged<int> onOpenTab;
 
@@ -417,6 +453,11 @@ class _MemberHome extends StatelessWidget {
                 appointment: lesson,
                 exercises: exercisesFor(lesson),
                 label: _relativeDay(lesson.day),
+                // Early enough to cancel without asking the trainer.
+                onDelete: lesson.startsAt.isAfter(now.add(memberCancelNotice))
+                    ? () => onCancelLesson(lesson)
+                    : null,
+                deleteLabel: 'Dersi iptal et',
               ),
             ),
         const SizedBox(height: 15),

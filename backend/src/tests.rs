@@ -1527,7 +1527,7 @@ async fn notification_preferences_decide_what_is_queued(db: PgPool) {
     .await;
     assert_eq!(
         member,
-        json!({ "lesson_updates": true, "reminders": true, "reminder_minutes": 120, "lesson_requests": true })
+        json!({ "lesson_updates": true, "reminders": true, "reminder_minutes": 120, "lesson_requests": true, "member_updates": true })
     );
     let (_, trainer) = call(&app, Method::GET, "/v1/me/notification-preferences", None).await;
     assert_eq!(trainer["reminders"], false);
@@ -1654,4 +1654,148 @@ async fn timed_exercises_keep_seconds_instead_of_reps(db: PgPool) {
 
     let (_, detail) = call(&app, Method::GET, &format!("/v1/members/{member}"), None).await;
     assert_eq!(detail["workout_days"][0]["exercises"][0]["name"], "Crunch");
+}
+
+#[sqlx::test]
+async fn members_cancel_early_enough_and_trainers_hear_about_changes(db: PgPool) {
+    let app = test_app(db.clone());
+    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let can = sign_up_member(&app, "Can Yılmaz", "user-can").await;
+    let titles = || {
+        let db = db.clone();
+        async move {
+            let rows: Vec<(String, String)> = sqlx::query_as(
+                "SELECT n.title, n.body FROM notifications n JOIN accounts a ON a.id = n.account_id \
+                 WHERE a.role = 'trainer' ORDER BY n.created_at",
+            )
+            .fetch_all(&db)
+            .await
+            .expect("notifications");
+            rows
+        }
+    };
+
+    let later = (chrono::Utc::now() + chrono::Duration::days(2)).to_rfc3339();
+    let soon = (chrono::Utc::now() + chrono::Duration::hours(3)).to_rfc3339();
+    let (_, far) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&ayse, &later, 60)),
+    )
+    .await;
+    let (_, near) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&ayse, &soon, 60)),
+    )
+    .await;
+    let far = far["id"].as_str().expect("id");
+    let near = near["id"].as_str().expect("id");
+
+    // Not someone else's lesson, not too close to the start.
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        &format!("/v1/me/lessons/{far}/cancel"),
+        None,
+        Some("user-can"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, error) = send(
+        &app,
+        Method::POST,
+        &format!("/v1/me/lessons/{near}/cancel"),
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "too_late_to_cancel");
+
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        &format!("/v1/me/lessons/{far}/cancel"),
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        &format!("/v1/me/lessons/{far}/cancel"),
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Gone from both calendars, the slot is free again.
+    let from = chrono::Utc::now()
+        .to_rfc3339()
+        .replace('+', "%2B")
+        .replace(':', "%3A");
+    let to = (chrono::Utc::now() + chrono::Duration::days(5))
+        .to_rfc3339()
+        .replace('+', "%2B")
+        .replace(':', "%3A");
+    let (_, mine) = send(
+        &app,
+        Method::GET,
+        &format!("/v1/me/lessons?from={from}&to={to}"),
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(mine.as_array().map(Vec::len), Some(1));
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&can, &later, 60)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Notes: only a real change is announced.
+    for notes in ["Fıstık alerjisi", "Fıstık alerjisi"] {
+        let (status, _) = send(
+            &app,
+            Method::PUT,
+            "/v1/me/nutrition-notes",
+            Some(json!({ "notes": notes })),
+            Some("user-ayse"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    let seen = titles().await;
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(seen[0].0, "Ders iptal edildi");
+    assert!(seen[0].1.starts_with("Ayşe Demir, "));
+    assert_eq!(seen[1].0, "Beslenme notu güncellendi");
+
+    // The trainer can turn member updates off.
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        "/v1/me/notification-preferences",
+        Some(json!({ "lesson_updates": true, "reminders": false, "reminder_minutes": 60, "lesson_requests": true, "member_updates": false })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        "/v1/me/nutrition-notes",
+        Some(json!({ "notes": "Laktoz" })),
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(titles().await.len(), 2);
 }

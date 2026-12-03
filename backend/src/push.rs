@@ -81,20 +81,38 @@ pub async fn queue_for_member(
     Ok(())
 }
 
-/// Queues a message for every active trainer.
+/// What a trainer notification is about; each follows its own preference.
+#[derive(Clone, Copy)]
+pub enum TrainerTopic {
+    /// A member asked for a lesson.
+    Request,
+    /// A member cancelled a lesson.
+    Cancellation,
+    /// A member changed their own notes.
+    MemberUpdate,
+}
+
+/// Queues a message for every active trainer who wants [topic].
 pub async fn queue_for_trainers(
     tx: &mut Transaction<'_, Postgres>,
+    topic: TrainerTopic,
     title: &str,
     body: &str,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
+    let (kind, wanted) = match topic {
+        TrainerTopic::Request => ("lesson_request", "COALESCE(p.lesson_requests, TRUE)"),
+        TrainerTopic::Cancellation => ("lessons", "COALESCE(p.lesson_requests, TRUE)"),
+        TrainerTopic::MemberUpdate => ("member", "COALESCE(p.member_updates, TRUE)"),
+    };
+    sqlx::query(&format!(
         "INSERT INTO notifications (account_id, title, body, kind) \
-         SELECT a.id, $1, $2, 'lesson_request' FROM accounts a \
+         SELECT a.id, $1, $2, $3 FROM accounts a \
          LEFT JOIN notification_preferences p ON p.account_id = a.id \
-         WHERE a.role = 'trainer' AND a.is_active AND COALESCE(p.lesson_requests, TRUE)",
-    )
+         WHERE a.role = 'trainer' AND a.is_active AND {wanted}"
+    ))
     .bind(title)
     .bind(body)
+    .bind(kind)
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -248,6 +266,13 @@ pub struct Preferences {
     reminders: bool,
     reminder_minutes: i32,
     lesson_requests: bool,
+    /// Absent from older apps, which never offered it.
+    #[serde(default = "yes")]
+    member_updates: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 pub async fn get_preferences(
@@ -255,7 +280,7 @@ pub async fn get_preferences(
     State(state): State<AppState>,
 ) -> Result<Json<Preferences>, AppError> {
     let saved = sqlx::query_as::<_, Preferences>(
-        "SELECT lesson_updates, reminders, reminder_minutes, lesson_requests \
+        "SELECT lesson_updates, reminders, reminder_minutes, lesson_requests, member_updates \
          FROM notification_preferences WHERE account_id = $1",
     )
     .bind(account.id)
@@ -266,6 +291,7 @@ pub async fn get_preferences(
         reminders: account.role == "member",
         reminder_minutes: REMINDER_LEAD as i32,
         lesson_requests: true,
+        member_updates: true,
     })))
 }
 
@@ -281,19 +307,22 @@ pub async fn put_preferences(
     }
     let saved = sqlx::query_as::<_, Preferences>(
         "INSERT INTO notification_preferences \
-             (account_id, lesson_updates, reminders, reminder_minutes, lesson_requests) \
-         VALUES ($1, $2, $3, $4, $5) \
+             (account_id, lesson_updates, reminders, reminder_minutes, lesson_requests, \
+              member_updates) \
+         VALUES ($1, $2, $3, $4, $5, $6) \
          ON CONFLICT (account_id) DO UPDATE SET \
              lesson_updates = EXCLUDED.lesson_updates, reminders = EXCLUDED.reminders, \
              reminder_minutes = EXCLUDED.reminder_minutes, \
-             lesson_requests = EXCLUDED.lesson_requests, updated_at = NOW() \
-         RETURNING lesson_updates, reminders, reminder_minutes, lesson_requests",
+             lesson_requests = EXCLUDED.lesson_requests, \
+             member_updates = EXCLUDED.member_updates, updated_at = NOW() \
+         RETURNING lesson_updates, reminders, reminder_minutes, lesson_requests, member_updates",
     )
     .bind(account.id)
     .bind(input.lesson_updates)
     .bind(input.reminders)
     .bind(input.reminder_minutes)
     .bind(input.lesson_requests)
+    .bind(input.member_updates)
     .fetch_one(&state.db)
     .await?;
     Ok(Json(saved))

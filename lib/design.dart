@@ -771,15 +771,22 @@ class _NotificationPrefsSheetState extends State<_NotificationPrefsSheet> {
                 child: Center(child: CircularProgressIndicator(color: _ink)),
               )
             else ...[
-              if (widget.trainer)
+              if (widget.trainer) ...[
                 _switch(
-                  title: 'Ders talepleri',
-                  subtitle: 'Bir üye ders istediğinde',
+                  title: 'Ders talepleri ve iptaller',
+                  subtitle:
+                      'Bir üye ders istediğinde veya dersini iptal ettiğinde',
                   value: prefs.lessonRequests,
                   onChanged: (on) =>
                       _change(prefs.copyWith(lessonRequests: on)),
-                )
-              else
+                ),
+                _switch(
+                  title: 'Üye güncellemeleri',
+                  subtitle: 'Bir üye alerji ve beslenme notunu değiştirdiğinde',
+                  value: prefs.memberUpdates,
+                  onChanged: (on) => _change(prefs.copyWith(memberUpdates: on)),
+                ),
+              ] else
                 _switch(
                   title: 'Ders değişiklikleri',
                   subtitle: 'Yeni ders, iptal ve talebine cevap',

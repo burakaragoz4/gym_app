@@ -125,6 +125,7 @@ pub async fn create(
         .await?;
     push::queue_for_trainers(
         &mut tx,
+        push::TrainerTopic::Request,
         "Yeni ders talebi",
         &format!(
             "{} · {}",

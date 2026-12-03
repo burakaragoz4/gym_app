@@ -5,6 +5,9 @@ import 'package:gym_app/trainer_app.dart';
 
 class _FakeMemberApi implements MemberApi {
   String? savedNotes;
+
+  /// When the sample lesson is, in days from today (at 10:00).
+  int lessonDaysAhead = 1;
   final List<ApiLessonRequest> requests = [];
 
   @override
@@ -50,6 +53,11 @@ class _FakeMemberApi implements MemberApi {
     return request;
   }
 
+  final cancelled = <String>[];
+
+  @override
+  Future<void> cancelMyLesson(String id) async => cancelled.add(id);
+
   @override
   Future<void> withdrawLessonRequest(String id) async =>
       requests.removeWhere((request) => request.id == id);
@@ -88,7 +96,7 @@ class _FakeMemberApi implements MemberApi {
 
   @override
   Future<List<ApiLesson>> myLessons(DateTime from, DateTime to) async {
-    final start = DateTime.now().add(const Duration(days: 1));
+    final start = DateTime.now().add(Duration(days: lessonDaysAhead));
     final at = DateTime(start.year, start.month, start.day, 10);
     return [
       ApiLesson(
@@ -292,5 +300,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.prefs.reminders, isFalse);
     expect(find.text('1 gün önce'), findsNothing);
+  });
+
+  testWidgets('member cancels a lesson that is far enough away', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FakeMemberApi()..lessonDaysAhead = 3;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MemberApp(
+          api: api,
+          account: SignedInAccount(email: 'musab@example.com', signOut: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.textContaining('10:00').last,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.textContaining('10:00').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dersi iptal et'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('İptal et'));
+    await tester.pumpAndSettle();
+
+    expect(api.cancelled, ['l1']);
+    expect(find.text('Dersin iptal edildi.'), findsOneWidget);
   });
 }

@@ -54,6 +54,7 @@ Member API — every query is scoped to the caller's own member:
 | `GET /v1/me` | Own profile with training plan, active diet plan and measurements |
 | `GET /v1/me/lessons?from=&to=` | Own lessons in the range |
 | `PUT /v1/me/nutrition-notes` | Update own allergy / nutrition notes |
+| `POST /v1/me/lessons/{id}/cancel` | Cancel an own lesson at least 12 hours ahead (`409 too_late_to_cancel` later); the trainer is notified |
 | `DELETE /v1/me` | Delete own account and all own data (the app then deletes the Firebase login) |
 
 Branding:

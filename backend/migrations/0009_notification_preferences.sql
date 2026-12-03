@@ -8,8 +8,10 @@ CREATE TABLE notification_preferences (
     reminders BOOLEAN NOT NULL,
     reminder_minutes INTEGER NOT NULL DEFAULT 120
         CHECK (reminder_minutes IN (60, 120, 1440)),
-    -- Trainers: new lesson requests.
+    -- Trainers: new lesson requests and lessons cancelled by members.
     lesson_requests BOOLEAN NOT NULL DEFAULT TRUE,
+    -- Trainers: members changing their own notes.
+    member_updates BOOLEAN NOT NULL DEFAULT TRUE,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

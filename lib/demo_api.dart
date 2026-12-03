@@ -780,6 +780,21 @@ class InMemoryGymApi implements GymApi, MemberApi {
   }
 
   @override
+  Future<void> cancelMyLesson(String id) async {
+    final lesson = _lessons.firstWhere(
+      (lesson) => lesson.id == id,
+      orElse: () => throw _notFound,
+    );
+    if (lesson.startsAt.isBefore(DateTime.now().add(memberCancelNotice))) {
+      throw const ApiException(
+        'too_late_to_cancel',
+        'Derse 12 saatten az kaldı. İptal için antrenörünle konuş.',
+      );
+    }
+    _lessons.remove(lesson);
+  }
+
+  @override
   Future<void> withdrawLessonRequest(String id) async {
     _requests.removeWhere(
       (request) => request.id == id && request.status == 'requested',
