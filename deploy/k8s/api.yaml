@@ -52,6 +52,8 @@ spec:
                   name: gym-app-api
                   key: BOOTSTRAP_TRAINER_UID
                   optional: true
+            - name: FCM_SERVICE_ACCOUNT_FILE
+              value: /var/run/secrets/fcm/service-account.json
             - name: PORT
               value: "8080"
             - name: RUST_LOG
@@ -80,9 +82,20 @@ spec:
             limits:
               cpu: 500m
               memory: 192Mi
+          volumeMounts:
+            - name: fcm
+              mountPath: /var/run/secrets/fcm
+              readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
+      volumes:
+        # Firebase service account for push notifications; without it the
+        # API runs and keeps notifications queued.
+        - name: fcm
+          secret:
+            secretName: gym-app-fcm
+            optional: true

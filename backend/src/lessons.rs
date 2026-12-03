@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::{AppState, auth::Trainer, error::AppError};
+use crate::{AppState, auth::Trainer, error::AppError, push};
 
 /// Longest window a single listing may cover.
 const MAX_RANGE_DAYS: i64 = 62;
@@ -114,6 +114,7 @@ pub async fn create(
 
     // A missing member, or a workout day that belongs to someone else, fails
     // the composite foreign key -> 404.
+    let mut tx = state.db.begin().await?;
     let lesson = sqlx::query_as::<_, Lesson>(
         "WITH inserted AS ( \
              INSERT INTO lessons (member_id, starts_at, ends_at, lesson_type, note, workout_day_id) \
@@ -132,8 +133,16 @@ pub async fn create(
     .bind(lesson_type)
     .bind(note)
     .bind(input.workout_day_id)
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await?;
+    push::queue_for_member(
+        &mut tx,
+        lesson.member_id,
+        "Yeni ders planlandı",
+        &format!("{} · {}", push::when(lesson.starts_at), lesson.lesson_type),
+    )
+    .await?;
+    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(lesson)))
 }
 
@@ -142,12 +151,22 @@ pub async fn delete(
     State(state): State<AppState>,
     Path(lesson_id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    let deleted = sqlx::query("DELETE FROM lessons WHERE id = $1")
-        .bind(lesson_id)
-        .execute(&state.db)
+    let mut tx = state.db.begin().await?;
+    let (member_id, starts_at): (Uuid, DateTime<Utc>) =
+        sqlx::query_as("DELETE FROM lessons WHERE id = $1 RETURNING member_id, starts_at")
+            .bind(lesson_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(AppError::NotFound)?;
+    if starts_at > Utc::now() {
+        push::queue_for_member(
+            &mut tx,
+            member_id,
+            "Dersin iptal edildi",
+            &format!("{} dersin iptal edildi.", push::when(starts_at)),
+        )
         .await?;
-    if deleted.rows_affected() == 0 {
-        return Err(AppError::NotFound);
     }
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

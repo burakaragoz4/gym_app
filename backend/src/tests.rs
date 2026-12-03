@@ -1165,3 +1165,91 @@ async fn a_member_can_delete_their_account_and_data(db: PgPool) {
     assert_eq!(other["id"], json!(can));
     assert_eq!(other["measurements"].as_array().map(Vec::len), Some(1));
 }
+
+#[sqlx::test]
+async fn lesson_changes_queue_notifications_for_registered_members(db: PgPool) {
+    let app = test_app(db.clone());
+    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let offline = create_member(&app, "Hesabı yok").await;
+
+    let device = json!({ "token": "ayse-phone-token", "platform": "ios" });
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/v1/devices",
+        Some(device.clone()),
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // Only accounts may register; a bad platform is refused.
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/v1/devices",
+        Some(device),
+        Some(STRANGER_TOKEN),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/v1/devices",
+        Some(json!({ "token": "ayse-phone-token", "platform": "web" })),
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let soon = (chrono::Utc::now() + chrono::Duration::minutes(90)).to_rfc3339();
+    let (status, created) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&ayse, &soon, 60)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&offline, "2027-01-04T09:00:00Z", 45)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // The lesson is within two hours, so its reminder is queued once.
+    assert_eq!(crate::push::queue_reminders(&db).await.expect("queue"), 1);
+    assert_eq!(crate::push::queue_reminders(&db).await.expect("queue"), 0);
+
+    let id = created["id"].as_str().expect("id");
+    let (status, _) = call(&app, Method::DELETE, &format!("/v1/lessons/{id}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let titles: Vec<(String,)> =
+        sqlx::query_as("SELECT title FROM notifications ORDER BY created_at, title")
+            .fetch_all(&db)
+            .await
+            .expect("notifications");
+    let mut titles: Vec<String> = titles.into_iter().map(|(t,)| t).collect();
+    titles.sort();
+    assert_eq!(
+        titles,
+        [
+            "Dersin iptal edildi",
+            "Dersin yaklaşıyor",
+            "Yeni ders planlandı"
+        ]
+    );
+
+    // Deleting the account forgets the phone.
+    let (status, _) = send(&app, Method::DELETE, "/v1/me", None, Some("user-ayse")).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (left,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM device_tokens")
+        .fetch_one(&db)
+        .await
+        .expect("count");
+    assert_eq!(left, 0);
+}

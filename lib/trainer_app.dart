@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'demo_api.dart';
+import 'push_notifications.dart';
 
 part 'app_lock.dart';
 part 'design.dart';

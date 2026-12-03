@@ -43,6 +43,7 @@ dependencies:
   app_links: ^7.0.0
   shared_preferences: ^2.5.6
   local_auth: ^3.0.2
+  firebase_messaging: ^17.0.1
 
 dev_dependencies:
   flutter_test:

@@ -7,6 +7,7 @@ mod invites;
 mod lessons;
 mod me;
 mod members;
+mod push;
 mod schedule;
 mod workouts;
 
@@ -91,6 +92,10 @@ fn app(state: AppState) -> Router {
         .route(
             "/v1/measurements/{measurement_id}",
             delete(members::delete_measurement),
+        )
+        .route(
+            "/v1/devices",
+            post(push::register_device).delete(push::unregister_device),
         )
         .route(
             "/v1/lesson-durations",
@@ -179,6 +184,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect(&database_url)
         .await?;
     sqlx::migrate!().run(&db).await?;
+
+    let sender = match env::var("FCM_SERVICE_ACCOUNT_FILE") {
+        Ok(path) if std::path::Path::new(&path).exists() => {
+            match push::FcmSender::from_file(std::path::Path::new(&path)) {
+                Ok(sender) => Some(sender),
+                Err(error) => {
+                    tracing::error!(%error, "FCM service account unusable; notifications stay queued");
+                    None
+                }
+            }
+        }
+        _ => {
+            tracing::warn!("FCM_SERVICE_ACCOUNT_FILE not set; notifications stay queued");
+            None
+        }
+    };
+    tokio::spawn(push::run(db.clone(), sender));
 
     let port = env::var("PORT")
         .unwrap_or_else(|_| "8080".to_owned())

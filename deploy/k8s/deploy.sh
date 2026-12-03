@@ -50,6 +50,15 @@ kubectl create secret generic gym-app-api \
     --from-env-file "$api_secret_file" \
     --dry-run=client \
     -o yaml | kubectl apply -f -
+# Firebase service account (JSON) for push notifications, if provided.
+fcm_file="${secret_dir}/fcm-service-account.json"
+if [ -f "$fcm_file" ]; then
+    kubectl create secret generic gym-app-fcm \
+        --namespace gym-app \
+        --from-file "service-account.json=${fcm_file}" \
+        --dry-run=client \
+        -o yaml | kubectl apply -f -
+fi
 kubectl create secret generic gym-app-database \
     --namespace gym-app \
     --from-env-file "$secret_file" \

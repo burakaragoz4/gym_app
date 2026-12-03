@@ -94,9 +94,13 @@ class _SignInGateState extends State<SignInGate> {
           return _SignInScreen(onInvite: () => _openInvite(null));
         }
         final api = _apiFor(user);
+        final push = PushRegistration(api);
         final account = SignedInAccount(
           email: user.email ?? '',
-          signOut: () => auth.signOut(),
+          signOut: () async {
+            await push.stop();
+            await auth.signOut();
+          },
           inviteBaseUrl: widget.baseUrl,
           deleteAccount: (password) async {
             // Firebase requires a fresh sign-in before deleting a login; it
@@ -122,6 +126,7 @@ class _SignInGateState extends State<SignInGate> {
             // A different user or a redeemed invite starts over.
             key: ValueKey('${user.uid}/$epoch'),
             api: api,
+            push: push,
             account: account,
             onRedeemInvite: () => _openInvite(null),
           ),
@@ -146,11 +151,13 @@ class _SessionLoader extends StatefulWidget {
   const _SessionLoader({
     super.key,
     required this.api,
+    required this.push,
     required this.account,
     required this.onRedeemInvite,
   });
 
   final HttpGymApi api;
+  final PushRegistration push;
   final SignedInAccount account;
   final VoidCallback onRedeemInvite;
 
@@ -159,7 +166,15 @@ class _SessionLoader extends StatefulWidget {
 }
 
 class _SessionLoaderState extends State<_SessionLoader> {
-  late Future<ApiSession> _session = widget.api.session();
+  late Future<ApiSession> _session = _load();
+
+  Future<ApiSession> _load() async {
+    final session = await widget.api.session();
+    if (session.role == 'trainer' || session.role == 'member') {
+      unawaited(widget.push.start());
+    }
+    return session;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -177,7 +192,7 @@ class _SessionLoaderState extends State<_SessionLoader> {
                 ? error.message
                 : 'Beklenmeyen bir hata oluştu.',
             onRetry: () => setState(() {
-              _session = widget.api.session();
+              _session = _load();
             }),
             onSignOut: widget.account.signOut,
           );

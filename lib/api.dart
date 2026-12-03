@@ -1041,6 +1041,16 @@ class HttpGymApi implements GymApi, MemberApi {
   @override
   Future<void> deleteMe() => _send('DELETE', '/v1/me');
 
+  /// Lets the server send this phone the signed-in account's notifications.
+  Future<void> registerDevice(String token, String platform) => _send(
+    'POST',
+    '/v1/devices',
+    body: {'token': token, 'platform': platform},
+  );
+
+  Future<void> unregisterDevice(String token) =>
+      _send('DELETE', '/v1/devices', body: {'token': token});
+
   @override
   Future<void> setMyNutritionNotes(String notes) =>
       _send('PUT', '/v1/me/nutrition-notes', body: {'notes': notes});
