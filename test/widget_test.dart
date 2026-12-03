@@ -488,7 +488,11 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.person_outline_rounded));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Ders süreleri'));
+    await tester.scrollUntilVisible(
+      find.text('Ders süreleri'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ders süreleri'));
     await tester.pumpAndSettle();
@@ -522,7 +526,11 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.person_outline_rounded));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Marka rengi'));
+    await tester.scrollUntilVisible(
+      find.text('Marka rengi'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Marka rengi'));
     await tester.pumpAndSettle();

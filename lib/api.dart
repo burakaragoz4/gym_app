@@ -317,6 +317,53 @@ class ApiLesson {
   final String? workoutDayTitle;
 }
 
+/// Which notifications an account wants.
+class ApiNotificationPrefs {
+  const ApiNotificationPrefs({
+    required this.lessonUpdates,
+    required this.reminders,
+    required this.reminderMinutes,
+    required this.lessonRequests,
+  });
+
+  factory ApiNotificationPrefs.fromJson(Map<String, dynamic> json) =>
+      ApiNotificationPrefs(
+        lessonUpdates: json['lesson_updates'] as bool,
+        reminders: json['reminders'] as bool,
+        reminderMinutes: json['reminder_minutes'] as int,
+        lessonRequests: json['lesson_requests'] as bool,
+      );
+
+  /// Members: new, cancelled and answered lessons.
+  final bool lessonUpdates;
+  final bool reminders;
+
+  /// 60, 120 or 1440.
+  final int reminderMinutes;
+
+  /// Trainers: new lesson requests.
+  final bool lessonRequests;
+
+  ApiNotificationPrefs copyWith({
+    bool? lessonUpdates,
+    bool? reminders,
+    int? reminderMinutes,
+    bool? lessonRequests,
+  }) => ApiNotificationPrefs(
+    lessonUpdates: lessonUpdates ?? this.lessonUpdates,
+    reminders: reminders ?? this.reminders,
+    reminderMinutes: reminderMinutes ?? this.reminderMinutes,
+    lessonRequests: lessonRequests ?? this.lessonRequests,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'lesson_updates': lessonUpdates,
+    'reminders': reminders,
+    'reminder_minutes': reminderMinutes,
+    'lesson_requests': lessonRequests,
+  };
+}
+
 /// A member's request for a lesson time, answered by the trainer.
 class ApiLessonRequest {
   const ApiLessonRequest({
@@ -488,6 +535,10 @@ abstract class GymApi {
   /// The trainer's own display name ("Antrenör" until set).
   Future<String> trainerName();
 
+  Future<ApiNotificationPrefs> notificationPrefs();
+
+  Future<ApiNotificationPrefs> setNotificationPrefs(ApiNotificationPrefs prefs);
+
   /// Saves and returns the cleaned-up name.
   Future<String> setTrainerName(String name);
 
@@ -526,6 +577,10 @@ abstract class MemberApi {
 
   /// The studio trainer's display name.
   Future<String> trainerName();
+
+  Future<ApiNotificationPrefs> notificationPrefs();
+
+  Future<ApiNotificationPrefs> setNotificationPrefs(ApiNotificationPrefs prefs);
 
   /// The caller's open and recently declined requests.
   Future<List<ApiLessonRequest>> myLessonRequests();
@@ -1126,6 +1181,21 @@ class HttpGymApi implements GymApi, MemberApi {
       ((await _send('PUT', '/v1/trainer', body: {'display_name': name}))
               as Map<String, dynamic>)['display_name']
           as String;
+
+  @override
+  Future<ApiNotificationPrefs> notificationPrefs() async =>
+      ApiNotificationPrefs.fromJson(
+        await _send('GET', '/v1/me/notification-preferences')
+            as Map<String, dynamic>,
+      );
+
+  @override
+  Future<ApiNotificationPrefs> setNotificationPrefs(
+    ApiNotificationPrefs prefs,
+  ) async => ApiNotificationPrefs.fromJson(
+    await _send('PUT', '/v1/me/notification-preferences', body: prefs.toJson())
+        as Map<String, dynamic>,
+  );
 
   List<ApiLessonRequest> _requests(dynamic json) => [
     for (final item in json as List<dynamic>)

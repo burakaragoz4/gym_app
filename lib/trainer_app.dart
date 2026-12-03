@@ -1600,6 +1600,12 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
               onEditHours: _editWorkingHours,
               onEditDurations: _editLessonDurations,
               onEditName: _editName,
+              onEditNotifications: () => _showNotificationPrefs(
+                context,
+                load: widget.api.notificationPrefs,
+                save: widget.api.setNotificationPrefs,
+                trainer: true,
+              ),
               account: widget.account,
             ),
           ],

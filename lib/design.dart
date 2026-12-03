@@ -621,3 +621,209 @@ class _Swatch extends StatelessWidget {
     );
   }
 }
+
+/// Opens the notification settings of the signed-in account.
+void _showNotificationPrefs(
+  BuildContext context, {
+  required Future<ApiNotificationPrefs> Function() load,
+  required Future<ApiNotificationPrefs> Function(ApiNotificationPrefs) save,
+  required bool trainer,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: _surface,
+    builder: (context) =>
+        _NotificationPrefsSheet(load: load, save: save, trainer: trainer),
+  );
+}
+
+class _NotificationPrefsSheet extends StatefulWidget {
+  const _NotificationPrefsSheet({
+    required this.load,
+    required this.save,
+    required this.trainer,
+  });
+
+  final Future<ApiNotificationPrefs> Function() load;
+  final Future<ApiNotificationPrefs> Function(ApiNotificationPrefs) save;
+  final bool trainer;
+
+  @override
+  State<_NotificationPrefsSheet> createState() =>
+      _NotificationPrefsSheetState();
+}
+
+class _NotificationPrefsSheetState extends State<_NotificationPrefsSheet> {
+  static const _leads = {
+    60: '1 saat önce',
+    120: '2 saat önce',
+    1440: '1 gün önce',
+  };
+
+  ApiNotificationPrefs? _prefs;
+  String? _error;
+  bool? _systemAllowed;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetch();
+    PushRegistration.systemAllowed().then((allowed) {
+      if (mounted) setState(() => _systemAllowed = allowed);
+    });
+  }
+
+  Future<void> _fetch() async {
+    setState(() => _error = null);
+    try {
+      final prefs = await widget.load();
+      if (mounted) setState(() => _prefs = prefs);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    }
+  }
+
+  /// Shows the change at once and puts it back if saving fails.
+  Future<void> _change(ApiNotificationPrefs next) async {
+    final before = _prefs;
+    setState(() => _prefs = next);
+    try {
+      final saved = await widget.save(next);
+      if (mounted) setState(() => _prefs = saved);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _prefs = before);
+      _showSnack(context, error.message);
+    }
+  }
+
+  Widget _switch({
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: value,
+      onChanged: onChanged,
+      activeTrackColor: _ink,
+      title: Text(
+        title,
+        style: TextStyle(
+          color: _ink,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: Text(subtitle, style: TextStyle(color: _muted, fontSize: 12)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = _prefs;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Bildirim tercihleri',
+              style: TextStyle(
+                color: _ink,
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_systemAllowed == false)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _danger.withAlpha(25),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  'Telefonun bu uygulamanın bildirimlerini kapatmış. '
+                  'Açmak için: Ayarlar → Form Studio → Bildirimler.',
+                  style: TextStyle(color: _ink, fontSize: 13),
+                ),
+              ),
+            if (_error case final error?)
+              Column(
+                children: [
+                  Text(error, style: TextStyle(color: _muted)),
+                  TextButton(
+                    onPressed: _fetch,
+                    child: const Text('Tekrar dene'),
+                  ),
+                ],
+              )
+            else if (prefs == null)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator(color: _ink)),
+              )
+            else ...[
+              if (widget.trainer)
+                _switch(
+                  title: 'Ders talepleri',
+                  subtitle: 'Bir üye ders istediğinde',
+                  value: prefs.lessonRequests,
+                  onChanged: (on) =>
+                      _change(prefs.copyWith(lessonRequests: on)),
+                )
+              else
+                _switch(
+                  title: 'Ders değişiklikleri',
+                  subtitle: 'Yeni ders, iptal ve talebine cevap',
+                  value: prefs.lessonUpdates,
+                  onChanged: (on) => _change(prefs.copyWith(lessonUpdates: on)),
+                ),
+              _switch(
+                title: 'Ders hatırlatması',
+                subtitle: widget.trainer
+                    ? 'Her dersten önce, kiminle olduğunu hatırlat'
+                    : 'Dersinden önce hatırlat',
+                value: prefs.reminders,
+                onChanged: (on) => _change(prefs.copyWith(reminders: on)),
+              ),
+              if (prefs.reminders)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final MapEntry(key: minutes, value: label)
+                        in _leads.entries)
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: prefs.reminderMinutes == minutes,
+                        onSelected: (_) =>
+                            _change(prefs.copyWith(reminderMinutes: minutes)),
+                        showCheckmark: false,
+                        selectedColor: _ink,
+                        backgroundColor: _canvas,
+                        side: BorderSide.none,
+                        shape: const StadiumBorder(),
+                        labelStyle: TextStyle(
+                          color: prefs.reminderMinutes == minutes
+                              ? _onInk
+                              : _ink,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

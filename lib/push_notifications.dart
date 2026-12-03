@@ -58,6 +58,22 @@ class PushRegistration {
     }
   }
 
+  /// Whether the phone lets the app show notifications; null when unknown
+  /// (e.g. in tests or before the first prompt).
+  static Future<bool?> systemAllowed() async {
+    try {
+      final settings = await FirebaseMessaging.instance
+          .getNotificationSettings();
+      return switch (settings.authorizationStatus) {
+        AuthorizationStatus.denied => false,
+        AuthorizationStatus.notDetermined => null,
+        _ => true,
+      };
+    } on Object {
+      return null;
+    }
+  }
+
   /// Before sign-out, so a shared phone stops getting this account's
   /// messages.
   Future<void> stop() async {

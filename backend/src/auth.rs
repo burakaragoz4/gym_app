@@ -92,7 +92,10 @@ impl FromRequestParts<AppState> for SignedIn {
 }
 
 /// Any active account, trainer or member.
-pub struct AnyAccount;
+pub struct AnyAccount {
+    pub id: Uuid,
+    pub role: String,
+}
 
 impl FromRequestParts<AppState> for AnyAccount {
     type Rejection = AppError;
@@ -102,7 +105,10 @@ impl FromRequestParts<AppState> for AnyAccount {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         match SignedIn::from_request_parts(parts, state).await?.account {
-            Some(account) if account.is_active => Ok(Self),
+            Some(account) if account.is_active => Ok(Self {
+                id: account.id,
+                role: account.role,
+            }),
             _ => Err(AppError::Forbidden),
         }
     }

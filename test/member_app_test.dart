@@ -13,6 +13,21 @@ class _FakeMemberApi implements MemberApi {
   @override
   Future<String> trainerName() async => 'Ahmet Yücel';
 
+  var prefs = const ApiNotificationPrefs(
+    lessonUpdates: true,
+    reminders: true,
+    reminderMinutes: 120,
+    lessonRequests: true,
+  );
+
+  @override
+  Future<ApiNotificationPrefs> notificationPrefs() async => prefs;
+
+  @override
+  Future<ApiNotificationPrefs> setNotificationPrefs(
+    ApiNotificationPrefs value,
+  ) async => prefs = value;
+
   @override
   Future<List<ApiLessonRequest>> myLessonRequests() async => [...requests];
 
@@ -242,5 +257,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.requests, isEmpty);
     expect(find.textContaining('onayını bekliyor'), findsNothing);
+  });
+
+  testWidgets('member turns lesson updates off and picks a reminder time', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FakeMemberApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MemberApp(
+          api: api,
+          account: SignedInAccount(email: 'musab@example.com', signOut: () {}),
+          initialTab: 4,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Bildirim tercihleri'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ders değişiklikleri'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 gün önce'));
+    await tester.pumpAndSettle();
+
+    expect(api.prefs.lessonUpdates, isFalse);
+    expect(api.prefs.reminders, isTrue);
+    expect(api.prefs.reminderMinutes, 1440);
+
+    await tester.tap(find.text('Ders hatırlatması'));
+    await tester.pumpAndSettle();
+    expect(api.prefs.reminders, isFalse);
+    expect(find.text('1 gün önce'), findsNothing);
   });
 }

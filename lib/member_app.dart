@@ -209,6 +209,7 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
         member: member,
         account: widget.account,
         trainerName: _trainerName,
+        api: widget.api,
       ),
     ];
 
@@ -537,8 +538,11 @@ class _MemberProfile extends StatelessWidget {
     required this.member,
     required this.account,
     this.trainerName,
+    this.api,
   });
 
+  /// For settings that live on the server; null hides them.
+  final MemberApi? api;
   final _Member member;
   final SignedInAccount account;
 
@@ -636,6 +640,18 @@ class _MemberProfile extends StatelessWidget {
           title: 'Hedefim',
           detail: member.plan,
         ),
+        if (api case final api?)
+          _SettingsTile(
+            icon: Icons.notifications_none_rounded,
+            title: 'Bildirim tercihleri',
+            subtitle: 'Ders değişiklikleri ve hatırlatmalar',
+            onTap: () => _showNotificationPrefs(
+              context,
+              load: api.notificationPrefs,
+              save: api.setNotificationPrefs,
+              trainer: false,
+            ),
+          ),
         _SettingsTile(
           icon: Icons.palette_outlined,
           title: 'Görünüm',

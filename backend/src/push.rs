@@ -15,7 +15,11 @@ use sqlx::{PgPool, Postgres, Transaction};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use crate::{AppState, auth::SignedIn, error::AppError};
+use crate::{
+    AppState,
+    auth::{AnyAccount, SignedIn},
+    error::AppError,
+};
 
 const SCOPE: &str = "https://www.googleapis.com/auth/firebase.messaging";
 /// How long before a lesson its reminder goes out.
@@ -65,7 +69,9 @@ pub async fn queue_for_member(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO notifications (account_id, title, body) \
-         SELECT account_id, $2, $3 FROM members WHERE id = $1 AND account_id IS NOT NULL",
+         SELECT m.account_id, $2, $3 FROM members m \
+         LEFT JOIN notification_preferences p ON p.account_id = m.account_id \
+         WHERE m.id = $1 AND m.account_id IS NOT NULL AND COALESCE(p.lesson_updates, TRUE)",
     )
     .bind(member_id)
     .bind(title)
@@ -83,7 +89,9 @@ pub async fn queue_for_trainers(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO notifications (account_id, title, body) \
-         SELECT id, $1, $2 FROM accounts WHERE role = 'trainer' AND is_active",
+         SELECT a.id, $1, $2 FROM accounts a \
+         LEFT JOIN notification_preferences p ON p.account_id = a.id \
+         WHERE a.role = 'trainer' AND a.is_active AND COALESCE(p.lesson_requests, TRUE)",
     )
     .bind(title)
     .bind(body)
@@ -146,31 +154,147 @@ pub async fn unregister_device(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Queues the reminders of lessons starting within [REMINDER_LEAD] minutes.
+/// "bugün 18:00", "yarın 09:00" or "6 Aralık Cumartesi 18:00".
+fn reminder_time(starts_at: DateTime<Utc>) -> String {
+    use chrono::Timelike;
+    let at = local(starts_at);
+    let today = local(Utc::now()).date_naive();
+    let clock = format!("{:02}:{:02}", at.hour(), at.minute());
+    match (at.date_naive() - today).num_days() {
+        0 => format!("bugün {clock}"),
+        1 => format!("yarın {clock}"),
+        _ => when(starts_at),
+    }
+}
+
+/// Queues lesson reminders as each account asked: members by default two
+/// hours ahead, trainers only when they turned reminders on.
 pub async fn queue_reminders(db: &PgPool) -> Result<u64, sqlx::Error> {
-    let lessons: Vec<(Uuid, Uuid, DateTime<Utc>)> = sqlx::query_as(
-        "UPDATE lessons SET reminder_queued_at = NOW() \
-         WHERE reminder_queued_at IS NULL AND status = 'approved' \
-           AND starts_at > NOW() AND starts_at <= NOW() + make_interval(mins => $1) \
-         RETURNING id, member_id, starts_at",
+    let mut tx = db.begin().await?;
+    let members: Vec<(Uuid, DateTime<Utc>)> = sqlx::query_as(
+        "UPDATE lessons l SET reminder_queued_at = NOW() \
+         FROM members m \
+         LEFT JOIN notification_preferences p ON p.account_id = m.account_id \
+         WHERE m.id = l.member_id AND m.account_id IS NOT NULL \
+           AND l.reminder_queued_at IS NULL AND l.status = 'approved' \
+           AND COALESCE(p.reminders, TRUE) \
+           AND l.starts_at > NOW() \
+           AND l.starts_at <= NOW() + make_interval(mins => COALESCE(p.reminder_minutes, $1)) \
+         RETURNING m.account_id, l.starts_at",
     )
     .bind(REMINDER_LEAD as i32)
-    .fetch_all(db)
+    .fetch_all(&mut *tx)
     .await?;
-    let mut tx = db.begin().await?;
-    for (_, member_id, starts_at) in &lessons {
-        use chrono::Timelike;
-        let at = local(*starts_at);
-        queue_for_member(
+    for (account_id, starts_at) in &members {
+        queue(
             &mut tx,
-            *member_id,
+            *account_id,
             "Dersin yaklaşıyor",
-            &format!("Bugün {:02}:{:02}'de dersin var.", at.hour(), at.minute()),
+            &format!("Ders saati: {}", reminder_time(*starts_at)),
+        )
+        .await?;
+    }
+    let trainers: Vec<(Uuid, DateTime<Utc>, String)> = sqlx::query_as(
+        "WITH due AS ( \
+             SELECT l.id, l.starts_at, m.full_name, a.id AS account_id \
+             FROM lessons l \
+             JOIN members m ON m.id = l.member_id \
+             JOIN accounts a ON a.role = 'trainer' AND a.is_active \
+             JOIN notification_preferences p ON p.account_id = a.id AND p.reminders \
+             WHERE l.trainer_reminder_queued_at IS NULL AND l.status = 'approved' \
+               AND l.starts_at > NOW() \
+               AND l.starts_at <= NOW() + make_interval(mins => p.reminder_minutes) \
+         ), marked AS ( \
+             UPDATE lessons SET trainer_reminder_queued_at = NOW() \
+             WHERE id IN (SELECT id FROM due) \
+         ) \
+         SELECT account_id, starts_at, full_name FROM due",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for (account_id, starts_at, member) in &trainers {
+        queue(
+            &mut tx,
+            *account_id,
+            "Ders yaklaşıyor",
+            &format!("{member} · {}", reminder_time(*starts_at)),
         )
         .await?;
     }
     tx.commit().await?;
-    Ok(lessons.len() as u64)
+    Ok((members.len() + trainers.len()) as u64)
+}
+
+async fn queue(
+    tx: &mut Transaction<'_, Postgres>,
+    account_id: Uuid,
+    title: &str,
+    body: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO notifications (account_id, title, body) VALUES ($1, $2, $3)")
+        .bind(account_id)
+        .bind(title)
+        .bind(body)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+#[derive(Serialize, Deserialize, sqlx::FromRow)]
+pub struct Preferences {
+    lesson_updates: bool,
+    reminders: bool,
+    reminder_minutes: i32,
+    lesson_requests: bool,
+}
+
+pub async fn get_preferences(
+    account: AnyAccount,
+    State(state): State<AppState>,
+) -> Result<Json<Preferences>, AppError> {
+    let saved = sqlx::query_as::<_, Preferences>(
+        "SELECT lesson_updates, reminders, reminder_minutes, lesson_requests \
+         FROM notification_preferences WHERE account_id = $1",
+    )
+    .bind(account.id)
+    .fetch_optional(&state.db)
+    .await?;
+    Ok(Json(saved.unwrap_or(Preferences {
+        lesson_updates: true,
+        reminders: account.role == "member",
+        reminder_minutes: REMINDER_LEAD as i32,
+        lesson_requests: true,
+    })))
+}
+
+pub async fn put_preferences(
+    account: AnyAccount,
+    State(state): State<AppState>,
+    Json(input): Json<Preferences>,
+) -> Result<Json<Preferences>, AppError> {
+    if ![60, 120, 1440].contains(&input.reminder_minutes) {
+        return Err(AppError::validation(
+            "reminder_minutes must be 60, 120 or 1440",
+        ));
+    }
+    let saved = sqlx::query_as::<_, Preferences>(
+        "INSERT INTO notification_preferences \
+             (account_id, lesson_updates, reminders, reminder_minutes, lesson_requests) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (account_id) DO UPDATE SET \
+             lesson_updates = EXCLUDED.lesson_updates, reminders = EXCLUDED.reminders, \
+             reminder_minutes = EXCLUDED.reminder_minutes, \
+             lesson_requests = EXCLUDED.lesson_requests, updated_at = NOW() \
+         RETURNING lesson_updates, reminders, reminder_minutes, lesson_requests",
+    )
+    .bind(account.id)
+    .bind(input.lesson_updates)
+    .bind(input.reminders)
+    .bind(input.reminder_minutes)
+    .bind(input.lesson_requests)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(Json(saved))
 }
 
 #[derive(Deserialize)]

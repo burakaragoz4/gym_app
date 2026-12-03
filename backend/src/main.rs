@@ -114,6 +114,10 @@ fn app(state: AppState) -> Router {
         )
         .route("/v1/trainer", get(trainer::get).put(trainer::put))
         .route(
+            "/v1/me/notification-preferences",
+            get(push::get_preferences).put(push::put_preferences),
+        )
+        .route(
             "/v1/devices",
             post(push::register_device).delete(push::unregister_device),
         )

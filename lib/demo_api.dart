@@ -673,6 +673,20 @@ class InMemoryGymApi implements GymApi, MemberApi {
   }
 
   String _trainerName = 'Antrenör';
+  var _prefs = const ApiNotificationPrefs(
+    lessonUpdates: true,
+    reminders: false,
+    reminderMinutes: 120,
+    lessonRequests: true,
+  );
+
+  @override
+  Future<ApiNotificationPrefs> notificationPrefs() async => _prefs;
+
+  @override
+  Future<ApiNotificationPrefs> setNotificationPrefs(
+    ApiNotificationPrefs prefs,
+  ) async => _prefs = prefs;
 
   @override
   Future<String> trainerName() async => _trainerName;

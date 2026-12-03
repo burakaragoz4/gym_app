@@ -1498,3 +1498,110 @@ async fn trainer_sets_a_name_members_can_read(db: PgPool) {
     let (status, _) = send(&app, Method::GET, "/v1/trainer", None, Some(STRANGER_TOKEN)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+#[sqlx::test]
+async fn notification_preferences_decide_what_is_queued(db: PgPool) {
+    let app = test_app(db.clone());
+    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let count = |title: &'static str| {
+        let db = db.clone();
+        async move {
+            let (n,): (i64,) =
+                sqlx::query_as("SELECT COUNT(*) FROM notifications WHERE title = $1")
+                    .bind(title)
+                    .fetch_one(&db)
+                    .await
+                    .expect("count");
+            n
+        }
+    };
+
+    // Defaults differ by role.
+    let (_, member) = send(
+        &app,
+        Method::GET,
+        "/v1/me/notification-preferences",
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(
+        member,
+        json!({ "lesson_updates": true, "reminders": true, "reminder_minutes": 120, "lesson_requests": true })
+    );
+    let (_, trainer) = call(&app, Method::GET, "/v1/me/notification-preferences", None).await;
+    assert_eq!(trainer["reminders"], false);
+
+    // Ayşe wants no lesson updates but a reminder a day ahead.
+    let prefs = json!({ "lesson_updates": false, "reminders": true, "reminder_minutes": 1440, "lesson_requests": true });
+    let (status, saved) = send(
+        &app,
+        Method::PUT,
+        "/v1/me/notification-preferences",
+        Some(prefs),
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved["reminder_minutes"], 1440);
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        "/v1/me/notification-preferences",
+        Some(json!({ "lesson_updates": true, "reminders": true, "reminder_minutes": 30, "lesson_requests": true })),
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // The trainer turns reminders on, an hour ahead.
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        "/v1/me/notification-preferences",
+        Some(json!({ "lesson_updates": true, "reminders": true, "reminder_minutes": 60, "lesson_requests": false })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let in_20h = (chrono::Utc::now() + chrono::Duration::hours(20)).to_rfc3339();
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&ayse, &in_20h, 60)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(count("Yeni ders planlandı").await, 0);
+
+    // A day ahead is within Ayşe's lead, not within the trainer's hour.
+    assert_eq!(crate::push::queue_reminders(&db).await.expect("queue"), 1);
+    assert_eq!(count("Dersin yaklaşıyor").await, 1);
+    assert_eq!(count("Ders yaklaşıyor").await, 0);
+
+    let in_30m = (chrono::Utc::now() + chrono::Duration::minutes(30)).to_rfc3339();
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&ayse, &in_30m, 15)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(crate::push::queue_reminders(&db).await.expect("queue"), 2);
+    assert_eq!(count("Ders yaklaşıyor").await, 1);
+
+    // The trainer turned requests off.
+    let soon = (chrono::Utc::now() + chrono::Duration::days(3)).to_rfc3339();
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/v1/me/lesson-requests",
+        Some(json!({ "starts_at": soon, "duration_minutes": 60 })),
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(count("Yeni ders talebi").await, 0);
+}
