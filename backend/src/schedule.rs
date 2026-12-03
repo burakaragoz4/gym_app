@@ -164,8 +164,9 @@ fn clean_durations(mut minutes: Vec<i32>) -> Result<Vec<i32>, AppError> {
     Ok(minutes)
 }
 
+/// Any account may read them; members choose from them when requesting.
 pub async fn get_lesson_durations(
-    _: Trainer,
+    _: crate::auth::AnyAccount,
     State(state): State<AppState>,
 ) -> Result<Json<LessonDurations>, AppError> {
     let minutes: Vec<i32> = sqlx::query_scalar("SELECT lesson_durations FROM studio_settings")

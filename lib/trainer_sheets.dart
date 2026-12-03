@@ -2130,3 +2130,186 @@ class _LessonDurationsSheetState extends State<_LessonDurationsSheet> {
     );
   }
 }
+
+/// Member requests with approve and reject; stays open while answering.
+class _LessonRequestsSheet extends StatefulWidget {
+  const _LessonRequestsSheet({required this.studio});
+
+  final _Studio studio;
+
+  @override
+  State<_LessonRequestsSheet> createState() => _LessonRequestsSheetState();
+}
+
+class _LessonRequestsSheetState extends State<_LessonRequestsSheet> {
+  final Set<String> _busy = {};
+
+  Future<void> _answer(
+    ApiLessonRequest request, {
+    required bool approve,
+  }) async {
+    setState(() => _busy.add(request.id));
+    final done = await _guard(context, () async {
+      await widget.studio.answerRequest(request, approve: approve);
+      return true;
+    });
+    if (!mounted) return;
+    setState(() => _busy.remove(request.id));
+    if (done == true) {
+      _showSnack(
+        context,
+        approve
+            ? '${request.memberName} için ders takvime eklendi.'
+            : 'Talep reddedildi, üyeye bildirildi.',
+      );
+      if (widget.studio.lessonRequests.isEmpty) Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.studio,
+      builder: (context, _) {
+        final requests = widget.studio.lessonRequests;
+        return _FormSheet(
+          title: 'Ders talepleri',
+          subtitle: 'Onayladığın talepler takvime eklenir, üyeye bildirilir.',
+          submitLabel: 'Kapat',
+          onSubmit: () => Navigator.of(context).pop(),
+          children: [
+            if (requests.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Text(
+                  'Bekleyen talep yok.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: _muted),
+                ),
+              ),
+            for (final request in requests)
+              _LessonRequestTile(
+                request: request,
+                conflict: widget.studio.isSlotBusy(
+                  request.startsAt,
+                  request.endsAt,
+                ),
+                busy: _busy.contains(request.id),
+                onApprove: () => _answer(request, approve: true),
+                onReject: () => _answer(request, approve: false),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _LessonRequestTile extends StatelessWidget {
+  const _LessonRequestTile({
+    required this.request,
+    required this.conflict,
+    required this.busy,
+    required this.onApprove,
+    required this.onReject,
+  });
+
+  final ApiLessonRequest request;
+  final bool conflict;
+  final bool busy;
+  final VoidCallback onApprove;
+  final VoidCallback onReject;
+
+  @override
+  Widget build(BuildContext context) {
+    final day = _dateOnly(request.startsAt);
+    final time = _timeLabel(TimeOfDay.fromDateTime(request.startsAt));
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _canvas,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _Avatar(name: request.memberName, size: 36, color: _lime),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      request.memberName,
+                      style: TextStyle(
+                        color: _ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '${_relativeDay(day)} · $time · ${request.minutes} dk',
+                      style: TextStyle(color: _muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (request.note.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              '“${request.note}”',
+              style: TextStyle(color: _ink, fontSize: 13),
+            ),
+          ],
+          if (conflict) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Bu saatte başka bir dersin var.',
+              style: TextStyle(color: _danger, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: busy ? null : onReject,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _danger,
+                    side: BorderSide(color: _line),
+                  ),
+                  child: const Text('Reddet'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: busy || conflict ? null : onApprove,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _ink,
+                    foregroundColor: _onInk,
+                  ),
+                  child: busy
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: _onInk,
+                          ),
+                        )
+                      : const Text('Onayla'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

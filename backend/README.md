@@ -62,6 +62,20 @@ Branding:
 | --- | --- | --- |
 | `GET /v1/branding` | public | `{accent_color}` as `#RRGGBB` or null for the default |
 | `PUT /v1/branding` | trainer | Set or reset (`null`) the accent color |
+| `GET /v1/lesson-durations` | any account | `{minutes: [...]}` offered when planning or requesting |
+| `PUT /v1/lesson-durations` | trainer | Replace the list (1-8 values, 15-240 in steps of 5) |
+
+Lesson requests (a `lessons` row with status `requested`; calendars show approved lessons only):
+
+| Method & path | Who | Purpose |
+| --- | --- | --- |
+| `GET/POST /v1/me/lesson-requests` | member | Own open and recently rejected requests / ask for a time (max 3 open, next 60 days) |
+| `DELETE /v1/me/lesson-requests/{id}` | member | Withdraw an unanswered request |
+| `GET /v1/lesson-requests` | trainer | Open requests, soonest first |
+| `POST /v1/lesson-requests/{id}/approve` | trainer | Put it in the calendar (`409 lesson_time_conflict` if taken) |
+| `POST /v1/lesson-requests/{id}/reject` | trainer | Decline |
+
+Push notifications: `POST /v1/devices` `{token, platform}` registers a phone for the caller, `DELETE /v1/devices` `{token}` removes it. New, cancelled, requested and answered lessons plus a reminder two hours before a lesson are queued in `notifications` and sent through FCM by a background task.
 
 Errors are returned as `{"error": {"code": "...", "message": "..."}}`. Overlapping approved lessons are rejected by a database constraint with `409 lesson_time_conflict`.
 
@@ -72,6 +86,7 @@ Errors are returned as `{"error": {"code": "...", "message": "..."}}`. Overlappi
 | `DATABASE_URL` | PostgreSQL connection string (required) |
 | `FIREBASE_PROJECT_ID` | Firebase project whose ID tokens are accepted. If unset, every `/v1` request is rejected with `503`. |
 | `BOOTSTRAP_TRAINER_UID` | Optional Firebase user id that receives a trainer account on its first request. No other user can become trainer through the API. |
+| `FCM_SERVICE_ACCOUNT_FILE` | Firebase service account JSON used to send push notifications. Without it notifications stay queued. |
 | `PORT` | Listen port, default `8080` |
 
 Tokens are checked against Google's published signing keys (cached per their `Cache-Control`); see `src/firebase.rs`. Signed-in Firebase users without an account get `403 forbidden`. Member-facing endpoints do not exist yet.

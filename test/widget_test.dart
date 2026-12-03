@@ -424,6 +424,32 @@ void main() {
     }
   });
 
+  testWidgets('trainer approves a member lesson request', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = InMemoryGymApi();
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final at = DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 7, 0);
+    await api.requestLesson(startsAt: at, durationMinutes: 60, note: 'Bacak');
+    await tester.pumpWidget(GymApp(api: api));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Yeni ders talebi'), findsOneWidget);
+    await tester.tap(find.text('Yeni ders talebi'));
+    await tester.pumpAndSettle();
+    expect(find.text('“Bacak”'), findsOneWidget);
+    await tester.tap(find.text('Onayla'));
+    await tester.pumpAndSettle();
+
+    expect(await api.lessonRequests(), isEmpty);
+    final lessons = await api.lessons(at, at.add(const Duration(hours: 1)));
+    expect(lessons.single.lessonType, 'Özel ders');
+    expect(find.text('Yeni ders talebi'), findsNothing);
+  });
+
   testWidgets('trainer edits lesson lengths and planning offers them', (
     WidgetTester tester,
   ) async {

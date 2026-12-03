@@ -5,6 +5,36 @@ import 'package:gym_app/trainer_app.dart';
 
 class _FakeMemberApi implements MemberApi {
   String? savedNotes;
+  final List<ApiLessonRequest> requests = [];
+
+  @override
+  Future<List<int>> lessonDurations() async => [45, 60, 90];
+
+  @override
+  Future<List<ApiLessonRequest>> myLessonRequests() async => [...requests];
+
+  @override
+  Future<ApiLessonRequest> requestLesson({
+    required DateTime startsAt,
+    required int durationMinutes,
+    String note = '',
+  }) async {
+    final request = ApiLessonRequest(
+      id: 'r${requests.length + 1}',
+      memberId: 'm1',
+      memberName: 'Musab Yücel',
+      startsAt: startsAt,
+      endsAt: startsAt.add(Duration(minutes: durationMinutes)),
+      note: note,
+      status: 'requested',
+    );
+    requests.add(request);
+    return request;
+  }
+
+  @override
+  Future<void> withdrawLessonRequest(String id) async =>
+      requests.removeWhere((request) => request.id == id);
 
   @override
   Future<ApiMember> me() async => ApiMember(
@@ -173,5 +203,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(passwords, ['secret-password']);
     expect(find.text('Hesabın ve tüm verilerin silindi.'), findsOneWidget);
+  });
+
+  testWidgets('member requests a lesson and can withdraw it', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FakeMemberApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MemberApp(
+          api: api,
+          account: SignedInAccount(email: 'musab@example.com', signOut: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('+ Ders iste'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yarın'));
+    await tester.tap(find.text('90 dk'));
+    await tester.pump();
+    await tester.tap(find.text('Talep gönder'));
+    await tester.pumpAndSettle();
+
+    expect(api.requests, hasLength(1));
+    expect(api.requests.single.minutes, 90);
+    expect(api.requests.single.startsAt.hour, 18);
+    expect(find.textContaining('onayını bekliyor'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Talebi geri çek'));
+    await tester.pumpAndSettle();
+    expect(api.requests, isEmpty);
+    expect(find.textContaining('onayını bekliyor'), findsNothing);
   });
 }

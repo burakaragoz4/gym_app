@@ -26,9 +26,11 @@ class _HomeScreen extends StatelessWidget {
     required this.onDeleteAppointment,
     required this.onOpenMember,
     required this.onOpenReminders,
+    required this.onOpenRequests,
   });
 
   final _Studio studio;
+  final VoidCallback onOpenRequests;
   final VoidCallback onOpenSchedule;
   final VoidCallback onOpenMembers;
   final VoidCallback onOpenNewMembers;
@@ -97,6 +99,13 @@ class _HomeScreen extends StatelessWidget {
               : 'Sıradaki: ${remaining.first.time} · ${remaining.first.memberName}',
           onTap: appointments.isEmpty ? onAddAppointment : onOpenSchedule,
         ),
+        if (studio.lessonRequests.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _RequestsBanner(
+            count: studio.lessonRequests.length,
+            onTap: onOpenRequests,
+          ),
+        ],
         const SizedBox(height: 25),
         const _SectionHeader(title: 'Genel bakış'),
         const SizedBox(height: 12),
@@ -2635,6 +2644,46 @@ class _AgendaRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RequestsBanner extends StatelessWidget {
+  const _RequestsBanner({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _surface,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        onTap: onTap,
+        leading: CircleAvatar(
+          backgroundColor: _lime,
+          foregroundColor: _onAccent,
+          child: Text(
+            '$count',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+        title: Text(
+          count == 1 ? 'Yeni ders talebi' : '$count ders talebi bekliyor',
+          style: TextStyle(
+            color: _ink,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        subtitle: Text(
+          'Onaylamak veya reddetmek için dokun',
+          style: TextStyle(color: _muted, fontSize: 12),
+        ),
+        trailing: Icon(Icons.chevron_right_rounded, color: _muted),
       ),
     );
   }

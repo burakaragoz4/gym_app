@@ -20,12 +20,16 @@ class MemberApp extends StatefulWidget {
   State<MemberApp> createState() => _MemberAppState();
 }
 
-class _MemberAppState extends State<MemberApp> {
+class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
   /// Lessons are fetched this far ahead.
   static const _lessonWindow = Duration(days: 28);
 
   _Member? _member;
   List<_Appointment> _lessons = const [];
+  List<ApiLessonRequest> _requests = const [];
+
+  /// Null while unknown (an older server without requests).
+  List<int>? _durations;
   bool _loading = true;
   String? _error;
   late int _tab = widget.initialTab;
@@ -33,7 +37,20 @@ class _MemberAppState extends State<MemberApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // An answer or a new lesson may have arrived while away.
+    if (state == AppLifecycleState.resumed && !_loading) _load();
   }
 
   Future<void> _load() async {
@@ -65,7 +82,59 @@ class _MemberAppState extends State<MemberApp> {
         });
       }
     }
+    await _loadRequests();
     if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _loadRequests() async {
+    try {
+      final (requests, durations) = await (
+        widget.api.myLessonRequests(),
+        widget.api.lessonDurations(),
+      ).wait;
+      if (!mounted) return;
+      setState(() {
+        _requests = requests;
+        _durations = durations;
+      });
+    } on Object {
+      // Requests are optional; the rest of the app works without them.
+    }
+  }
+
+  Future<void> _requestLesson() async {
+    final durations = _durations;
+    if (durations == null || durations.isEmpty) return;
+    final draft = await _showFormSheet<_LessonRequestDraft>(
+      context,
+      _LessonRequestSheet(durations: durations),
+    );
+    if (draft == null || !mounted) return;
+    final sent = await _guard(context, () async {
+      await widget.api.requestLesson(
+        startsAt: draft.startsAt,
+        durationMinutes: draft.minutes,
+        note: draft.note,
+      );
+      return true;
+    });
+    if (sent == true && mounted) {
+      await _loadRequests();
+      if (mounted) {
+        _showSnack(context, 'Talebin antrenörüne gönderildi.');
+      }
+    }
+  }
+
+  Future<void> _withdraw(ApiLessonRequest request) async {
+    final done = await _guard(context, () async {
+      await widget.api.withdrawLessonRequest(request.id);
+      return true;
+    });
+    if (done == true && mounted) {
+      await _loadRequests();
+      if (mounted) _showSnack(context, 'Talebin geri çekildi.');
+    }
   }
 
   Future<void> _editNotes() async {
@@ -113,6 +182,9 @@ class _MemberAppState extends State<MemberApp> {
       _MemberHome(
         member: member,
         lessons: _lessons,
+        requests: _requests,
+        onRequest: _durations == null ? null : _requestLesson,
+        onWithdraw: _withdraw,
         exercisesFor: _exercisesFor,
         onOpenTab: (tab) => setState(() => _tab = tab),
       ),
@@ -180,12 +252,20 @@ class _MemberHome extends StatelessWidget {
   const _MemberHome({
     required this.member,
     required this.lessons,
+    required this.requests,
+    required this.onRequest,
+    required this.onWithdraw,
     required this.exercisesFor,
     required this.onOpenTab,
   });
 
   final _Member member;
   final List<_Appointment> lessons;
+  final List<ApiLessonRequest> requests;
+
+  /// Null when the server cannot take requests.
+  final VoidCallback? onRequest;
+  final ValueChanged<ApiLessonRequest> onWithdraw;
   final List<_Exercise> Function(_Appointment) exercisesFor;
   final ValueChanged<int> onOpenTab;
 
@@ -275,8 +355,20 @@ class _MemberHome extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 25),
-        const _SectionHeader(title: 'Yaklaşan dersler'),
+        _SectionHeader(
+          title: 'Yaklaşan dersler',
+          actionLabel: onRequest == null ? null : '+ Ders iste',
+          onAction: onRequest,
+        ),
         const SizedBox(height: 12),
+        for (final request in requests)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _LessonRequestCard(
+              request: request,
+              onWithdraw: () => onWithdraw(request),
+            ),
+          ),
         if (upcoming.isEmpty)
           const _DetailInfoCard(
             icon: Icons.event_available_rounded,
@@ -636,6 +728,192 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Text('Kalıcı olarak sil'),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the member asks for.
+typedef _LessonRequestDraft = ({DateTime startsAt, int minutes, String note});
+
+class _LessonRequestCard extends StatelessWidget {
+  const _LessonRequestCard({required this.request, required this.onWithdraw});
+
+  final ApiLessonRequest request;
+  final VoidCallback onWithdraw;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = request.status == 'requested';
+    final day = _dateOnly(request.startsAt);
+    final time = _timeLabel(TimeOfDay.fromDateTime(request.startsAt));
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: pending ? _line : _danger.withAlpha(90)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            pending ? Icons.hourglass_top_rounded : Icons.event_busy_rounded,
+            color: pending ? _warning : _danger,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${_relativeDay(day)} · $time · ${request.minutes} dk',
+                  style: TextStyle(
+                    color: _ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  pending
+                      ? 'Talep · antrenörünün onayını bekliyor'
+                      : 'Antrenörün bu saatte uygun değil',
+                  style: TextStyle(color: _muted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          if (pending)
+            IconButton(
+              onPressed: onWithdraw,
+              tooltip: 'Talebi geri çek',
+              icon: Icon(Icons.close_rounded, color: _muted),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LessonRequestSheet extends StatefulWidget {
+  const _LessonRequestSheet({required this.durations});
+
+  final List<int> durations;
+
+  @override
+  State<_LessonRequestSheet> createState() => _LessonRequestSheetState();
+}
+
+class _LessonRequestSheetState extends State<_LessonRequestSheet> {
+  static const _days = 14;
+
+  final _note = TextEditingController();
+  late DateTime _day = _dateOnly(DateTime.now());
+  TimeOfDay _time = const TimeOfDay(hour: 18, minute: 0);
+  late int _minutes = widget.durations.contains(60)
+      ? 60
+      : widget.durations.first;
+
+  DateTime get _startsAt =>
+      DateTime(_day.year, _day.month, _day.day, _time.hour, _time.minute);
+
+  bool get _inFuture => _startsAt.isAfter(DateTime.now());
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _time,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked != null) setState(() => _time = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final today = _dateOnly(DateTime.now());
+    return _FormSheet(
+      title: 'Ders iste',
+      subtitle: 'Antrenörün onaylayınca takvimine eklenir.',
+      submitLabel: 'Talep gönder',
+      onSubmit: _inFuture
+          ? () => Navigator.of(context).pop<_LessonRequestDraft>((
+              startsAt: _startsAt,
+              minutes: _minutes,
+              note: _note.text.trim(),
+            ))
+          : null,
+      children: [
+        const _FieldLabel('Gün'),
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _days,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final day = today.add(Duration(days: index));
+              return _PillChoice(
+                label: index < 2
+                    ? _relativeDay(day)
+                    : '${_weekdayShort[day.weekday - 1]} ${day.day}',
+                selected: day == _day,
+                onTap: () => setState(() => _day = day),
+              );
+            },
+          ),
+        ),
+        const _FieldLabel('Saat'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _pickTime,
+            icon: const Icon(Icons.schedule_rounded),
+            label: Text(_timeLabel(_time)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _ink,
+              side: BorderSide(color: _line),
+            ),
+          ),
+        ),
+        if (!_inFuture)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Bu saat geçti, ileri bir saat seç.',
+              style: TextStyle(color: _danger, fontSize: 12),
+            ),
+          ),
+        const _FieldLabel('Süre'),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final minutes in widget.durations)
+              _PillChoice(
+                label: '$minutes dk',
+                selected: minutes == _minutes,
+                onTap: () => setState(() => _minutes = minutes),
+              ),
+          ],
+        ),
+        const _FieldLabel('Not (isteğe bağlı)'),
+        TextField(
+          controller: _note,
+          maxLength: 500,
+          maxLines: 2,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(
+            hintText: 'Örn. bacak çalışmak istiyorum',
+          ),
         ),
       ],
     );

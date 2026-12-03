@@ -924,6 +924,9 @@ class _Studio extends ChangeNotifier {
   /// Weekday (1 = Monday) to working hours; a missing weekday is a day off.
   final Map<int, _Hours> workingHours = {};
 
+  /// Member requests waiting for an answer, soonest first.
+  List<ApiLessonRequest> lessonRequests = const [];
+
   /// Lesson lengths offered when planning, in minutes.
   List<int> lessonDurations = const [30, 45, 60, 90];
 
@@ -954,6 +957,7 @@ class _Studio extends ChangeNotifier {
       } on ApiException {
         // An older server without the setting: keep the defaults.
       }
+      await _loadRequests();
       _schedule.clear();
       _agenda.clear();
       _loadedWeeks.clear();
@@ -1036,6 +1040,41 @@ class _Studio extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _loadRequests() async {
+    try {
+      lessonRequests = await _api.lessonRequests();
+    } on ApiException {
+      // An older server without requests.
+    }
+  }
+
+  /// Fetches new requests, e.g. when the app comes back to the front.
+  Future<void> refreshRequests() async {
+    await _loadRequests();
+    notifyListeners();
+  }
+
+  /// Approves or rejects; an approved lesson appears in the calendar.
+  Future<void> answerRequest(
+    ApiLessonRequest request, {
+    required bool approve,
+  }) async {
+    try {
+      if (approve) {
+        await _api.approveLessonRequest(request.id);
+        final monday = _mondayOf(request.startsAt);
+        _loadedWeeks.remove(monday);
+        await _loadWeeks(monday, 1);
+      } else {
+        await _api.rejectLessonRequest(request.id);
+      }
+    } finally {
+      // Answered here or elsewhere, the list is refreshed either way.
+      await _loadRequests();
+      notifyListeners();
+    }
+  }
+
   Future<void> setLessonDurations(List<int> minutes) async {
     lessonDurations = await _api.setLessonDurations(minutes);
     notifyListeners();
@@ -1090,6 +1129,14 @@ class _Studio extends ChangeNotifier {
 
   List<_Appointment> appointmentsOn(DateTime day) =>
       _schedule[_dateOnly(day)] ?? const [];
+
+  /// True when a lesson in the loaded weeks overlaps `[start, end)`.
+  bool isSlotBusy(DateTime start, DateTime end) =>
+      appointmentsOn(start).any((appointment) {
+        final from = appointment.startsAt;
+        final to = from.add(Duration(minutes: appointment.durationMinutes));
+        return from.isBefore(end) && start.isBefore(to);
+      });
 
   bool isSlotTaken(DateTime day, String time) =>
       appointmentsOn(day).any((appointment) => appointment.time == time);
@@ -1431,7 +1478,7 @@ class TrainerApp extends StatefulWidget {
   State<TrainerApp> createState() => _TrainerAppState();
 }
 
-class _TrainerAppState extends State<TrainerApp> {
+class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
   late final _studio = _Studio(widget.api);
   late int _selectedTab = widget.initialTab;
   DateTime _selectedDay = _dateOnly(DateTime.now());
@@ -1440,6 +1487,7 @@ class _TrainerAppState extends State<TrainerApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _studio.load().then((_) {
       final tab = widget.openMemberTab;
       if (tab == null || !mounted || _studio.members.isEmpty) return;
@@ -1449,8 +1497,17 @@ class _TrainerAppState extends State<TrainerApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _studio.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // A request may have come in while away (and a notification opened us).
+    if (state == AppLifecycleState.resumed && !_studio.loading) {
+      _studio.refreshRequests();
+    }
   }
 
   @override
@@ -1492,6 +1549,7 @@ class _TrainerAppState extends State<TrainerApp> {
               onDeleteAppointment: _deleteAppointment,
               onOpenMember: _openMember,
               onOpenReminders: _openReminders,
+              onOpenRequests: _openRequests,
             ),
             _ScheduleScreen(
               studio: _studio,
@@ -1778,6 +1836,11 @@ class _TrainerAppState extends State<TrainerApp> {
       onUndo: () =>
           _guard(context, () => _studio.setMemberStatus(updated, previous)),
     );
+  }
+
+  void _openRequests() {
+    _studio.refreshRequests();
+    _showFormSheet<void>(context, _LessonRequestsSheet(studio: _studio));
   }
 
   void _openReminders() {

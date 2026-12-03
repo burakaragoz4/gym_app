@@ -8,6 +8,7 @@ mod lessons;
 mod me;
 mod members;
 mod push;
+mod requests;
 mod schedule;
 mod workouts;
 
@@ -92,6 +93,23 @@ fn app(state: AppState) -> Router {
         .route(
             "/v1/measurements/{measurement_id}",
             delete(members::delete_measurement),
+        )
+        .route(
+            "/v1/me/lesson-requests",
+            get(requests::list_mine).post(requests::create),
+        )
+        .route(
+            "/v1/me/lesson-requests/{request_id}",
+            delete(requests::withdraw),
+        )
+        .route("/v1/lesson-requests", get(requests::list_open))
+        .route(
+            "/v1/lesson-requests/{request_id}/approve",
+            post(requests::approve),
+        )
+        .route(
+            "/v1/lesson-requests/{request_id}/reject",
+            post(requests::reject),
         )
         .route(
             "/v1/devices",

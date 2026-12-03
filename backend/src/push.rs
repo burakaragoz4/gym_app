@@ -75,6 +75,23 @@ pub async fn queue_for_member(
     Ok(())
 }
 
+/// Queues a message for every active trainer.
+pub async fn queue_for_trainers(
+    tx: &mut Transaction<'_, Postgres>,
+    title: &str,
+    body: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO notifications (account_id, title, body) \
+         SELECT id, $1, $2 FROM accounts WHERE role = 'trainer' AND is_active",
+    )
+    .bind(title)
+    .bind(body)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct DeviceInput {
     token: String,

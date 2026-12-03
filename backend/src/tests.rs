@@ -1253,3 +1253,206 @@ async fn lesson_changes_queue_notifications_for_registered_members(db: PgPool) {
         .expect("count");
     assert_eq!(left, 0);
 }
+
+#[sqlx::test]
+async fn members_request_lessons_and_the_trainer_answers(db: PgPool) {
+    let app = test_app(db.clone());
+    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let _can = sign_up_member(&app, "Can Yılmaz", "user-can").await;
+    let at = |days: i64, hour: u32| {
+        (chrono::Utc::now().date_naive() + chrono::Duration::days(days))
+            .and_hms_opt(hour, 0, 0)
+            .expect("time")
+            .and_utc()
+            .to_rfc3339()
+    };
+    let ask = |starts_at: String, minutes: i32| json!({ "starts_at": starts_at, "duration_minutes": minutes, "note": "Sırt" });
+
+    // Members can read the lesson lengths to choose from.
+    let (status, _) = send(
+        &app,
+        Method::GET,
+        "/v1/lesson-durations",
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Only offered lengths, only the future.
+    for bad in [ask(at(3, 9), 50), ask(at(-1, 9), 60), ask(at(90, 9), 60)] {
+        let (status, _) = send(
+            &app,
+            Method::POST,
+            "/v1/me/lesson-requests",
+            Some(bad),
+            Some("user-ayse"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    let (status, first) = send(
+        &app,
+        Method::POST,
+        "/v1/me/lesson-requests",
+        Some(ask(at(3, 9), 60)),
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["status"], "requested");
+    // Requests do not block each other or show in calendars.
+    let (status, same_slot) = send(
+        &app,
+        Method::POST,
+        "/v1/me/lesson-requests",
+        Some(ask(at(3, 9), 60)),
+        Some("user-can"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let from = at(0, 0);
+    let to = at(10, 0);
+    let (_, calendar) = call(
+        &app,
+        Method::GET,
+        &format!(
+            "/v1/lessons?from={}&to={}",
+            urlencode(&from),
+            urlencode(&to)
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(calendar, json!([]));
+
+    let (_, open) = call(&app, Method::GET, "/v1/lesson-requests", None).await;
+    assert_eq!(open.as_array().map(Vec::len), Some(2));
+    // Members cannot answer.
+    let first_id = first["id"].as_str().expect("id");
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        &format!("/v1/lesson-requests/{first_id}/approve"),
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, approved) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/lesson-requests/{first_id}/approve"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(approved["status"], "approved");
+    // The same slot can no longer be approved; it can be rejected.
+    let same_id = same_slot["id"].as_str().expect("id");
+    let (status, error) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/lesson-requests/{same_id}/approve"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "lesson_time_conflict");
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/lesson-requests/{same_id}/reject"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    // Answered once only.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/lesson-requests/{same_id}/approve"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (_, calendar) = call(
+        &app,
+        Method::GET,
+        &format!(
+            "/v1/lessons?from={}&to={}",
+            urlencode(&from),
+            urlencode(&to)
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(calendar.as_array().map(Vec::len), Some(1));
+    let (_, mine) = send(
+        &app,
+        Method::GET,
+        "/v1/me/lesson-requests",
+        None,
+        Some("user-can"),
+    )
+    .await;
+    assert_eq!(mine[0]["status"], "rejected");
+
+    // At most three open requests; withdrawing frees a place.
+    let mut last = String::new();
+    for day in 4..7 {
+        let (status, made) = send(
+            &app,
+            Method::POST,
+            "/v1/me/lesson-requests",
+            Some(ask(at(day, 9), 45)),
+            Some("user-ayse"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        last = made["id"].as_str().expect("id").to_owned();
+    }
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/v1/me/lesson-requests",
+        Some(ask(at(8, 9), 45)),
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = send(
+        &app,
+        Method::DELETE,
+        &format!("/v1/me/lesson-requests/{last}"),
+        None,
+        Some("user-can"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(
+        &app,
+        Method::DELETE,
+        &format!("/v1/me/lesson-requests/{last}"),
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (trainer_notes,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM notifications n JOIN accounts a ON a.id = n.account_id \
+         WHERE a.role = 'trainer' AND n.title = 'Yeni ders talebi'",
+    )
+    .fetch_one(&db)
+    .await
+    .expect("count");
+    assert_eq!(trainer_notes, 5);
+}
+
+fn urlencode(value: &str) -> String {
+    value.replace('+', "%2B").replace(':', "%3A")
+}

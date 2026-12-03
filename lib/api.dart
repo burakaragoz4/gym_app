@@ -317,6 +317,44 @@ class ApiLesson {
   final String? workoutDayTitle;
 }
 
+/// A member's request for a lesson time, answered by the trainer.
+class ApiLessonRequest {
+  const ApiLessonRequest({
+    required this.id,
+    required this.memberId,
+    required this.memberName,
+    required this.startsAt,
+    required this.endsAt,
+    required this.note,
+    required this.status,
+  });
+
+  factory ApiLessonRequest.fromJson(Map<String, dynamic> json) =>
+      ApiLessonRequest(
+        id: json['id'] as String,
+        memberId: json['member_id'] as String,
+        memberName: json['member_name'] as String,
+        startsAt: DateTime.parse(json['starts_at'] as String).toLocal(),
+        endsAt: DateTime.parse(json['ends_at'] as String).toLocal(),
+        note: json['note'] as String? ?? '',
+        status: json['status'] as String,
+      );
+
+  final String id;
+  final String memberId;
+  final String memberName;
+
+  /// Local time.
+  final DateTime startsAt;
+  final DateTime endsAt;
+  final String note;
+
+  /// `requested`, `approved` or `rejected`.
+  final String status;
+
+  int get minutes => endsAt.difference(startsAt).inMinutes;
+}
+
 /// Everything the trainer app needs from the backend. Every method throws an
 /// [ApiException] on failure.
 abstract class GymApi {
@@ -447,6 +485,15 @@ abstract class GymApi {
 
   Future<void> deleteLesson(String id);
 
+  /// Member requests waiting for an answer, soonest first.
+  Future<List<ApiLessonRequest>> lessonRequests();
+
+  /// Puts the request in the calendar; throws `lesson_time_conflict` when
+  /// the time was taken meanwhile.
+  Future<ApiLessonRequest> approveLessonRequest(String id);
+
+  Future<ApiLessonRequest> rejectLessonRequest(String id);
+
   /// A new one-time invite for [memberId]; replaces any unused one.
   Future<ApiInvite> createInvite(String memberId);
 
@@ -467,6 +514,22 @@ abstract class MemberApi {
 
   /// Deletes the caller's account and all their data on the server.
   Future<void> deleteMe();
+
+  /// Lesson lengths the studio offers, in minutes.
+  Future<List<int>> lessonDurations();
+
+  /// The caller's open and recently declined requests.
+  Future<List<ApiLessonRequest>> myLessonRequests();
+
+  /// Throws `too_many_requests` with three open requests.
+  Future<ApiLessonRequest> requestLesson({
+    required DateTime startsAt,
+    required int durationMinutes,
+    String note = '',
+  });
+
+  /// Takes back a request that has not been answered yet.
+  Future<void> withdrawLessonRequest(String id);
 }
 
 /// Returns the current sign-in token; `refresh` forces a new one.
@@ -553,6 +616,8 @@ class HttpGymApi implements GymApi, MemberApi {
 
   static const _messages = {
     'lesson_time_conflict': 'Bu saatte başka bir ders var.',
+    'too_many_requests':
+        'En fazla 3 bekleyen talebin olabilir. Yanıtlanmasını bekle.',
     'not_found': 'Kayıt bulunamadı. Listeyi yenileyip tekrar dene.',
     'unauthorized': 'Oturumun geçersiz. Çıkış yapıp tekrar giriş yap.',
     'forbidden': 'Bu hesabın antrenör yetkisi yok.',
@@ -1040,6 +1105,55 @@ class HttpGymApi implements GymApi, MemberApi {
 
   @override
   Future<void> deleteMe() => _send('DELETE', '/v1/me');
+
+  List<ApiLessonRequest> _requests(dynamic json) => [
+    for (final item in json as List<dynamic>)
+      ApiLessonRequest.fromJson(item as Map<String, dynamic>),
+  ];
+
+  @override
+  Future<List<ApiLessonRequest>> lessonRequests() async =>
+      _requests(await _send('GET', '/v1/lesson-requests'));
+
+  @override
+  Future<ApiLessonRequest> approveLessonRequest(String id) async =>
+      ApiLessonRequest.fromJson(
+        await _send('POST', '/v1/lesson-requests/$id/approve')
+            as Map<String, dynamic>,
+      );
+
+  @override
+  Future<ApiLessonRequest> rejectLessonRequest(String id) async =>
+      ApiLessonRequest.fromJson(
+        await _send('POST', '/v1/lesson-requests/$id/reject')
+            as Map<String, dynamic>,
+      );
+
+  @override
+  Future<List<ApiLessonRequest>> myLessonRequests() async =>
+      _requests(await _send('GET', '/v1/me/lesson-requests'));
+
+  @override
+  Future<ApiLessonRequest> requestLesson({
+    required DateTime startsAt,
+    required int durationMinutes,
+    String note = '',
+  }) async => ApiLessonRequest.fromJson(
+    await _send(
+          'POST',
+          '/v1/me/lesson-requests',
+          body: {
+            'starts_at': startsAt.toUtc().toIso8601String(),
+            'duration_minutes': durationMinutes,
+            'note': note,
+          },
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<void> withdrawLessonRequest(String id) =>
+      _send('DELETE', '/v1/me/lesson-requests/$id');
 
   /// Lets the server send this phone the signed-in account's notifications.
   Future<void> registerDevice(String token, String platform) => _send(

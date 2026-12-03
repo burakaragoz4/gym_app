@@ -57,7 +57,7 @@ pub async fn in_range(
          FROM lessons l \
          JOIN members m ON m.id = l.member_id \
          LEFT JOIN workout_days d ON d.id = l.workout_day_id \
-         WHERE l.starts_at >= $1 AND l.starts_at < $2 \
+         WHERE l.starts_at >= $1 AND l.starts_at < $2 AND l.status = 'approved' \
            AND ($3::uuid IS NULL OR l.member_id = $3) \
          ORDER BY l.starts_at, l.id",
     )

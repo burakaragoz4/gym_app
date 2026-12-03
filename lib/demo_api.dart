@@ -672,6 +672,92 @@ class InMemoryGymApi implements GymApi, MemberApi {
     );
   }
 
+  final List<ApiLessonRequest> _requests = [];
+
+  @override
+  Future<List<ApiLessonRequest>> lessonRequests() async => [
+    for (final request in _requests)
+      if (request.status == 'requested') request,
+  ];
+
+  Future<ApiLessonRequest> _answer(String id, String status) async {
+    final index = _requests.indexWhere(
+      (request) => request.id == id && request.status == 'requested',
+    );
+    if (index < 0) throw _notFound;
+    final request = _requests[index];
+    if (status == 'approved') {
+      await createLesson(
+        memberId: request.memberId,
+        startsAt: request.startsAt,
+        durationMinutes: request.minutes,
+        lessonType: 'Özel ders',
+        note: request.note,
+      );
+    }
+    return _requests[index] = ApiLessonRequest(
+      id: request.id,
+      memberId: request.memberId,
+      memberName: request.memberName,
+      startsAt: request.startsAt,
+      endsAt: request.endsAt,
+      note: request.note,
+      status: status,
+    );
+  }
+
+  @override
+  Future<ApiLessonRequest> approveLessonRequest(String id) =>
+      _answer(id, 'approved');
+
+  @override
+  Future<ApiLessonRequest> rejectLessonRequest(String id) =>
+      _answer(id, 'rejected');
+
+  @override
+  Future<List<ApiLessonRequest>> myLessonRequests() async => [
+    for (final request in _requests)
+      if (request.memberId == _members.first.id && request.status != 'approved')
+        request,
+  ];
+
+  @override
+  Future<ApiLessonRequest> requestLesson({
+    required DateTime startsAt,
+    required int durationMinutes,
+    String note = '',
+  }) async {
+    final member = _members.first;
+    final open = _requests.where(
+      (request) =>
+          request.memberId == member.id && request.status == 'requested',
+    );
+    if (open.length >= 3) {
+      throw const ApiException(
+        'too_many_requests',
+        'En fazla 3 bekleyen talebin olabilir. Yanıtlanmasını bekle.',
+      );
+    }
+    final request = ApiLessonRequest(
+      id: _id('r'),
+      memberId: member.id,
+      memberName: member.fullName,
+      startsAt: startsAt,
+      endsAt: startsAt.add(Duration(minutes: durationMinutes)),
+      note: note,
+      status: 'requested',
+    );
+    _requests.add(request);
+    return request;
+  }
+
+  @override
+  Future<void> withdrawLessonRequest(String id) async {
+    _requests.removeWhere(
+      (request) => request.id == id && request.status == 'requested',
+    );
+  }
+
   @override
   Future<void> deleteLesson(String id) async {
     _lessons.removeWhere((lesson) => lesson.id == id);
