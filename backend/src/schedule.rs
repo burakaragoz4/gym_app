@@ -140,6 +140,53 @@ pub async fn put_working_hours(
     Ok(Json(days))
 }
 
+#[derive(Serialize, Deserialize)]
+pub struct LessonDurations {
+    /// Minutes, ascending.
+    minutes: Vec<i32>,
+}
+
+/// Sorts, removes repeats and checks each length and the list size.
+fn clean_durations(mut minutes: Vec<i32>) -> Result<Vec<i32>, AppError> {
+    minutes.sort_unstable();
+    minutes.dedup();
+    if minutes.is_empty() || minutes.len() > 8 {
+        return Err(AppError::validation("give between 1 and 8 lesson lengths"));
+    }
+    if minutes
+        .iter()
+        .any(|m| !(15..=240).contains(m) || m % 5 != 0)
+    {
+        return Err(AppError::validation(
+            "lesson lengths must be 15-240 minutes in steps of 5",
+        ));
+    }
+    Ok(minutes)
+}
+
+pub async fn get_lesson_durations(
+    _: Trainer,
+    State(state): State<AppState>,
+) -> Result<Json<LessonDurations>, AppError> {
+    let minutes: Vec<i32> = sqlx::query_scalar("SELECT lesson_durations FROM studio_settings")
+        .fetch_one(&state.db)
+        .await?;
+    Ok(Json(LessonDurations { minutes }))
+}
+
+pub async fn put_lesson_durations(
+    _: Trainer,
+    State(state): State<AppState>,
+    Json(input): Json<LessonDurations>,
+) -> Result<Json<LessonDurations>, AppError> {
+    let minutes = clean_durations(input.minutes)?;
+    sqlx::query("UPDATE studio_settings SET lesson_durations = $1, updated_at = NOW()")
+        .bind(&minutes)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(LessonDurations { minutes }))
+}
+
 /// Items dated in `[from, to)`, by date then time (untimed last).
 pub async fn list_agenda(
     _: Trainer,

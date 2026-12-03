@@ -402,6 +402,12 @@ abstract class GymApi {
   /// Replaces the whole week.
   Future<List<ApiWorkingDay>> setWorkingHours(List<ApiWorkingDay> days);
 
+  /// Lesson lengths offered when planning, in minutes, ascending.
+  Future<List<int>> lessonDurations();
+
+  /// Replaces the list; the server sorts it and drops repeats.
+  Future<List<int>> setLessonDurations(List<int> minutes);
+
   /// To-dos and notes dated in `[from, to)` (calendar dates).
   Future<List<ApiAgendaItem>> agenda(DateTime from, DateTime to);
 
@@ -823,6 +829,21 @@ class HttpGymApi implements GymApi, MemberApi {
     '/v1/members/$memberId/nutrition-notes',
     body: {'notes': notes},
   );
+
+  @override
+  Future<List<int>> lessonDurations() async {
+    final json =
+        await _send('GET', '/v1/lesson-durations') as Map<String, dynamic>;
+    return [for (final m in json['minutes'] as List<dynamic>) m as int];
+  }
+
+  @override
+  Future<List<int>> setLessonDurations(List<int> minutes) async {
+    final json =
+        await _send('PUT', '/v1/lesson-durations', body: {'minutes': minutes})
+            as Map<String, dynamic>;
+    return [for (final m in json['minutes'] as List<dynamic>) m as int];
+  }
 
   @override
   Future<List<ApiWorkingDay>> workingHours() async {

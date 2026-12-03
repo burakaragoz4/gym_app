@@ -93,6 +93,10 @@ fn app(state: AppState) -> Router {
             delete(members::delete_measurement),
         )
         .route(
+            "/v1/lesson-durations",
+            get(schedule::get_lesson_durations).put(schedule::put_lesson_durations),
+        )
+        .route(
             "/v1/working-hours",
             get(schedule::get_working_hours).put(schedule::put_working_hours),
         )

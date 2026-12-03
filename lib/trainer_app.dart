@@ -923,6 +923,9 @@ class _Studio extends ChangeNotifier {
   /// Weekday (1 = Monday) to working hours; a missing weekday is a day off.
   final Map<int, _Hours> workingHours = {};
 
+  /// Lesson lengths offered when planning, in minutes.
+  List<int> lessonDurations = const [30, 45, 60, 90];
+
   /// True when running on built-in sample data that is never saved.
   bool get isDemo => _api is InMemoryGymApi;
 
@@ -945,6 +948,11 @@ class _Studio extends ChangeNotifier {
           for (final day in hours)
             day.weekday: (start: day.startsAt, end: day.endsAt),
         });
+      try {
+        lessonDurations = await _api.lessonDurations();
+      } on ApiException {
+        // An older server without the setting: keep the defaults.
+      }
       _schedule.clear();
       _agenda.clear();
       _loadedWeeks.clear();
@@ -1024,6 +1032,11 @@ class _Studio extends ChangeNotifier {
         for (final day in saved)
           day.weekday: (start: day.startsAt, end: day.endsAt),
       });
+    notifyListeners();
+  }
+
+  Future<void> setLessonDurations(List<int> minutes) async {
+    lessonDurations = await _api.setLessonDurations(minutes);
     notifyListeners();
   }
 
@@ -1503,6 +1516,7 @@ class _TrainerAppState extends State<TrainerApp> {
             _ProfileScreen(
               studio: _studio,
               onEditHours: _editWorkingHours,
+              onEditDurations: _editLessonDurations,
               account: widget.account,
             ),
           ],
@@ -1689,6 +1703,19 @@ class _TrainerAppState extends State<TrainerApp> {
       return true;
     });
     if (saved == true && mounted) _notify('Çalışma saatleri kaydedildi.');
+  }
+
+  Future<void> _editLessonDurations() async {
+    final minutes = await _showFormSheet<List<int>>(
+      context,
+      _LessonDurationsSheet(initial: _studio.lessonDurations),
+    );
+    if (minutes == null || !mounted) return;
+    final saved = await _guard(context, () async {
+      await _studio.setLessonDurations(minutes);
+      return true;
+    });
+    if (saved == true && mounted) _notify('Ders süreleri kaydedildi.');
   }
 
   void _showLesson(_Appointment appointment) {

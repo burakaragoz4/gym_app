@@ -509,6 +509,17 @@ class InMemoryGymApi implements GymApi, MemberApi {
     return measurement;
   }
 
+  List<int> _lessonDurations = [30, 45, 60, 90];
+
+  @override
+  Future<List<int>> lessonDurations() async => [..._lessonDurations];
+
+  @override
+  Future<List<int>> setLessonDurations(List<int> minutes) async {
+    _lessonDurations = minutes.toSet().toList()..sort();
+    return [..._lessonDurations];
+  }
+
   @override
   Future<List<ApiWorkingDay>> workingHours() async => [..._workingHours];
 

@@ -15,8 +15,6 @@ const _lessonTypes = {
   'Tanışma': Color(0xFFB88CC4),
 };
 
-const _lessonDurations = [30, 45, 60];
-
 /// What the new-member form collects.
 typedef _MemberDraft = ({String name, String phone, String? goal});
 
@@ -899,7 +897,9 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
   late DateTime _day = _dateOnly(widget.initialDay);
   late TimeOfDay _time = _suggestTime();
   String _type = _lessonTypes.keys.first;
-  int _duration = 45;
+  late int _duration = widget.studio.lessonDurations.contains(45)
+      ? 45
+      : widget.studio.lessonDurations.first;
 
   /// A day of the member's own training plan to run in this lesson.
   _WorkoutDay? _workout;
@@ -1087,7 +1087,7 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
           Wrap(
             spacing: 8,
             children: [
-              for (final duration in _lessonDurations)
+              for (final duration in widget.studio.lessonDurations)
                 _PillChoice(
                   label: '$duration dk',
                   selected: _duration == duration,
@@ -2010,6 +2010,123 @@ class _WorkingDayRow extends StatelessWidget {
           Switch(value: working, onChanged: onToggle, activeTrackColor: _ink),
         ],
       ),
+    );
+  }
+}
+
+/// Edits the lesson lengths offered when planning.
+class _LessonDurationsSheet extends StatefulWidget {
+  const _LessonDurationsSheet({required this.initial});
+
+  final List<int> initial;
+
+  @override
+  State<_LessonDurationsSheet> createState() => _LessonDurationsSheetState();
+}
+
+class _LessonDurationsSheetState extends State<_LessonDurationsSheet> {
+  static const _max = 8;
+
+  late final List<int> _minutes = [...widget.initial]..sort();
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _add() {
+    final value = int.tryParse(_controller.text.trim());
+    String? error;
+    if (value == null || value < 15 || value > 240 || value % 5 != 0) {
+      error = '15–240 arası, 5\'in katı bir dakika gir.';
+    } else if (_minutes.contains(value)) {
+      error = '$value dk zaten listede.';
+    } else if (_minutes.length >= _max) {
+      error = 'En fazla $_max süre olabilir.';
+    }
+    setState(() {
+      _error = error;
+      if (error == null) {
+        _minutes
+          ..add(value!)
+          ..sort();
+        _controller.clear();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _FormSheet(
+      title: 'Ders süreleri',
+      subtitle: 'Ders planlarken bu süreler arasından seçersin.',
+      submitLabel: 'Kaydet',
+      onSubmit: _minutes.isEmpty
+          ? null
+          : () => Navigator.of(context).pop([..._minutes]),
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final minutes in _minutes)
+              InputChip(
+                label: Text('$minutes dk'),
+                onDeleted: _minutes.length == 1
+                    ? null
+                    : () => setState(() => _minutes.remove(minutes)),
+                deleteButtonTooltipMessage: 'Kaldır',
+                backgroundColor: _canvas,
+                side: BorderSide.none,
+                shape: const StadiumBorder(),
+                labelStyle: TextStyle(
+                  color: _ink,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+                deleteIconColor: _muted,
+              ),
+          ],
+        ),
+        const _FieldLabel('Yeni süre ekle'),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _add(),
+                decoration: InputDecoration(
+                  hintText: 'Örn. 75',
+                  suffixText: 'dk',
+                  errorText: _error,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: FilledButton(
+                onPressed: _add,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _ink,
+                  foregroundColor: _onInk,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
+                  ),
+                ),
+                child: const Text('Ekle'),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -567,6 +567,44 @@ async fn diet_plan_can_be_edited_and_replaced_without_losing_history(db: PgPool)
 }
 
 #[sqlx::test]
+async fn lesson_durations_default_and_can_be_replaced(db: PgPool) {
+    let app = test_app(db);
+
+    let (status, saved) = call(&app, Method::GET, "/v1/lesson-durations", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved, json!({ "minutes": [30, 45, 60, 90] }));
+
+    let (status, saved) = call(
+        &app,
+        Method::PUT,
+        "/v1/lesson-durations",
+        Some(json!({ "minutes": [120, 60, 75, 60] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved, json!({ "minutes": [60, 75, 120] }));
+    let (_, saved) = call(&app, Method::GET, "/v1/lesson-durations", None).await;
+    assert_eq!(saved, json!({ "minutes": [60, 75, 120] }));
+
+    for bad in [
+        json!([]),
+        json!([10]),
+        json!([250]),
+        json!([62]),
+        json!([15, 20, 25, 30, 35, 40, 45, 50, 55]),
+    ] {
+        let (status, _) = call(
+            &app,
+            Method::PUT,
+            "/v1/lesson-durations",
+            Some(json!({ "minutes": bad })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}
+
+#[sqlx::test]
 async fn working_hours_replace_the_whole_week(db: PgPool) {
     let app = test_app(db);
 

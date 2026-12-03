@@ -638,11 +638,13 @@ class _ProfileScreen extends StatelessWidget {
   const _ProfileScreen({
     required this.studio,
     required this.onEditHours,
+    required this.onEditDurations,
     this.account,
   });
 
   final _Studio studio;
   final VoidCallback onEditHours;
+  final VoidCallback onEditDurations;
   final SignedInAccount? account;
 
   Future<void> _editBrandColor(BuildContext context) async {
@@ -800,6 +802,12 @@ class _ProfileScreen extends StatelessWidget {
               trailing: Icon(Icons.chevron_right_rounded, color: _muted),
             ),
           ),
+        ),
+        _SettingsTile(
+          icon: Icons.timer_outlined,
+          title: 'Ders süreleri',
+          subtitle: studio.lessonDurations.map((m) => '$m dk').join(' · '),
+          onTap: onEditDurations,
         ),
         const _ProfileMenuTile(
           icon: Icons.notifications_none_rounded,

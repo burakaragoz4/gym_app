@@ -424,6 +424,38 @@ void main() {
     }
   });
 
+  testWidgets('trainer edits lesson lengths and planning offers them', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = InMemoryGymApi();
+    await tester.pumpWidget(GymApp(api: api));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ders süreleri'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ders süreleri'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '62');
+    await tester.tap(find.text('Ekle'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('5\'in katı'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '120');
+    await tester.tap(find.text('Ekle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+
+    expect(await api.lessonDurations(), [30, 45, 60, 90, 120]);
+    expect(find.text('Ders süreleri kaydedildi.'), findsOneWidget);
+  });
+
   testWidgets('trainer picks a studio color and the app uses it', (
     WidgetTester tester,
   ) async {
@@ -437,6 +469,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Marka rengi'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Marka rengi'));
     await tester.pumpAndSettle();
