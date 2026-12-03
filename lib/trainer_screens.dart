@@ -15,7 +15,7 @@ TextStyle? _screenTitleStyle(BuildContext context) =>
       letterSpacing: -0.7,
     );
 
-/// Home headlines; one is picked per app launch so it stays put while used.
+/// General home headlines, mixed with ones built from the studio's data.
 const _homeTaglines = [
   'Bugün kontrol sende.',
   'Bugün kimi güçlendiriyoruz?',
@@ -29,10 +29,83 @@ const _homeTaglines = [
   'Bugün rekor günü olabilir.',
   'Ter bugün, gurur yarın.',
   'Planla, uygula, geliş.',
+  'İstikrar her şeydir.',
+  'Bir set daha, bir adım ileri.',
+  'Form bir süreç, sen rehberisin.',
+  'Bugün birinin hedefine dokun.',
+  'Güç, tekrarla gelir.',
+  'Doğru teknik, uzun yol.',
+  'Bahane değil, plan.',
+  'Bugün iyi bir antrenman günü.',
+  'Motivasyon başlatır, alışkanlık sürdürür.',
+  'Her üye ayrı bir hikâye.',
+  'Isınmayı atlatma.',
+  'Dinlenme de antrenmanın parçası.',
+  'Su içmeyi unutma.',
+  'İlerleme, mükemmellikten iyidir.',
+  'Ölçmediğini geliştiremezsin.',
+  'Bugün bir PR kırılabilir.',
+  'Ritmi koru.',
+  'Sabır en iyi programdır.',
+  'Az ama düzenli.',
+  'Güçlü bedende güçlü zihin.',
+  'Her ders bir yatırım.',
+  'Hedef net, plan hazır.',
+  'Bugün de yanlarındasın.',
+  'Kas hafızası yalan söylemez.',
+  'Yavaş ama emin adımlarla.',
+  'Bugünün işi yarına kalmasın.',
+  'Antrenör olmak liderliktir.',
+  'Bir üyeni bugün tebrik et.',
+  'Ağırlık değil, form önemli.',
+  'Ter, emeğin imzasıdır.',
+  'Zor setler karakter yapar.',
+  'Bugün enerjin yüksek olsun.',
+  'Değişim konfor alanının dışında.',
+  'Başarı tekrarların toplamı.',
+  'Bugün kimin günü?',
+  'Sağlıklı beslenme, yarı yol.',
+  'Uyku da antrenmandır.',
+  'Takvim düzenli, kafa rahat.',
+  'Bugün de sahnede sen varsın.',
+  'Gelişim günlük işler.',
 ];
 
-final String _homeTagline =
-    _homeTaglines[math.Random().nextInt(_homeTaglines.length)];
+/// A headline for [now]: half the time about the studio's day when there is
+/// something to say, otherwise a general one. [seed] changes when the
+/// headline should change (start, return to the app, opening home).
+String _homeTagline(_Studio studio, DateTime now, int seed) {
+  final remaining = studio.remainingToday();
+  final today = studio.appointmentsOn(now);
+  final week = studio.lessonCountInWeek(now);
+  final requests = studio.lessonRequests.length;
+  final idle = studio.membersWithoutLesson;
+  final active = studio.activeMembers.length;
+  final contextual = [
+    if (requests > 0) '$requests ders talebi seni bekliyor.',
+    if (remaining.length > 1)
+      'Bugün ${remaining.length} dersin kaldı, sıradaki ${remaining.first.time}.',
+    if (remaining.length == 1)
+      'Bugünkü son ders: ${remaining.first.time} · ${remaining.first.memberName.split(' ').first}',
+    if (today.isNotEmpty && remaining.isEmpty)
+      'Bugünkü derslerin bitti, eline sağlık.',
+    if (today.isEmpty) 'Bugün takvim boş, plan yapma zamanı.',
+    if (week > 0) 'Bu hafta $week ders planladın 💪',
+    if (idle.isNotEmpty)
+      '${idle[seed % idle.length].name.split(' ').first} için ders planlamayı unutma.',
+    if (active > 1) '$active üyen seninle çalışıyor.',
+    if (now.weekday == DateTime.monday) 'Yeni hafta, yeni hedefler.',
+    if (now.weekday == DateTime.friday) 'Haftayı güçlü kapat.',
+    if (now.weekday >= DateTime.saturday) 'Hafta sonu da form korunur.',
+    if (now.hour < 9) 'Erken kalkan rekoru kırar.',
+    if (now.hour >= 21) 'Yarının planı bugünden.',
+  ];
+  final random = math.Random(seed);
+  if (contextual.isNotEmpty && random.nextBool()) {
+    return contextual[random.nextInt(contextual.length)];
+  }
+  return _homeTaglines[random.nextInt(_homeTaglines.length)];
+}
 
 class _HomeScreen extends StatelessWidget {
   const _HomeScreen({
@@ -46,8 +119,11 @@ class _HomeScreen extends StatelessWidget {
     required this.onOpenMember,
     required this.onOpenReminders,
     required this.onOpenRequests,
+    this.taglineSeed = 0,
   });
 
+  /// Changes whenever the headline should change.
+  final int taglineSeed;
   final _Studio studio;
   final VoidCallback onOpenRequests;
   final VoidCallback onOpenSchedule;
@@ -110,7 +186,10 @@ class _HomeScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 5),
-        Text(_homeTagline, style: _screenTitleStyle(context)),
+        Text(
+          _homeTagline(studio, now, taglineSeed),
+          style: _screenTitleStyle(context),
+        ),
         const SizedBox(height: 5),
         Text(_longDate(now), style: TextStyle(color: _muted, fontSize: 13)),
         const SizedBox(height: 22),

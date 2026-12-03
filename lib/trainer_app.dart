@@ -1499,6 +1499,9 @@ class TrainerApp extends StatefulWidget {
 class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
   late final _studio = _Studio(widget.api);
   late int _selectedTab = widget.initialTab;
+  int _taglineSeed = math.Random().nextInt(1 << 30);
+
+  void _newTagline() => _taglineSeed = math.Random().nextInt(1 << 30);
   DateTime _selectedDay = _dateOnly(DateTime.now());
   String _memberFilter = _filterAll;
 
@@ -1524,6 +1527,7 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // A request may have come in while away (and a notification opened us).
     if (state == AppLifecycleState.resumed && !_studio.loading) {
+      setState(_newTagline);
       _studio.refreshRequests();
     }
   }
@@ -1568,6 +1572,7 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
               onOpenMember: _openMember,
               onOpenReminders: _openReminders,
               onOpenRequests: _openRequests,
+              taglineSeed: _taglineSeed,
             ),
             _ScheduleScreen(
               studio: _studio,
@@ -1603,6 +1608,7 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedTab,
         onDestinationSelected: (index) => setState(() {
+          if (index == 0 && _selectedTab != 0) _newTagline();
           _selectedTab = index;
         }),
         destinations: const [
