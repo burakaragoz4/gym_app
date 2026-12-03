@@ -561,8 +561,12 @@ class _RemindersSheet extends StatelessWidget {
     required this.members,
     required this.onOpenLesson,
     required this.onOpenMember,
+    this.requestCount = 0,
+    this.onOpenRequests,
   });
 
+  final int requestCount;
+  final VoidCallback? onOpenRequests;
   final List<_AgendaItem> agenda;
   final ValueChanged<_AgendaItem> onOpenAgenda;
   final List<_Appointment> lessons;
@@ -593,7 +597,10 @@ class _RemindersSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            if (lessons.isEmpty && members.isEmpty && agenda.isEmpty)
+            if (lessons.isEmpty &&
+                members.isEmpty &&
+                agenda.isEmpty &&
+                requestCount == 0)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 18),
                 child: Center(
@@ -608,6 +615,15 @@ class _RemindersSheet extends StatelessWidget {
                 child: ListView(
                   shrinkWrap: true,
                   children: [
+                    if (requestCount > 0)
+                      _ReminderTile(
+                        icon: Icons.event_available_rounded,
+                        title: requestCount == 1
+                            ? 'Yeni ders talebi'
+                            : '$requestCount ders talebi',
+                        detail: 'Onay bekliyor',
+                        onTap: onOpenRequests ?? () {},
+                      ),
                     for (final item in agenda)
                       _ReminderTile(
                         icon: Icons.check_box_outline_blank_rounded,
@@ -623,6 +639,18 @@ class _RemindersSheet extends StatelessWidget {
                         title: '${lesson.time} · ${lesson.memberName}',
                         detail: 'Bugünkü ders · ${lesson.title}',
                         onTap: () => onOpenLesson(lesson),
+                      ),
+                    if (members.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+                        child: Text(
+                          'Önümüzdeki haftalarda dersi olmayanlar',
+                          style: TextStyle(
+                            color: _muted,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     for (final member in members)
                       _ReminderTile(

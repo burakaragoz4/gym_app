@@ -46,7 +46,12 @@ class _HomeScreen extends StatelessWidget {
     final nowLabel = _timeLabel(TimeOfDay.fromDateTime(now));
     final appointments = studio.appointmentsOn(now);
     final remaining = studio.remainingToday();
-    final reminderCount = remaining.length + studio.membersWithoutLesson.length;
+    // Only what needs attention today; members without a lesson are listed
+    // in the sheet but would otherwise keep the badge on for good.
+    final reminderCount =
+        remaining.length +
+        studio.openAgendaToday().length +
+        studio.lessonRequests.length;
     final members = studio.activeMembers;
     final greeting = switch (now.hour) {
       < 12 => 'Günaydın',

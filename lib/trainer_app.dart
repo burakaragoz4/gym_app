@@ -1855,6 +1855,11 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
           },
           lessons: _studio.remainingToday(),
           members: _studio.membersWithoutLesson,
+          requestCount: _studio.lessonRequests.length,
+          onOpenRequests: () {
+            Navigator.of(sheetContext).pop();
+            _openRequests();
+          },
           onOpenLesson: (appointment) {
             Navigator.of(sheetContext).pop();
             _showLesson(appointment);
