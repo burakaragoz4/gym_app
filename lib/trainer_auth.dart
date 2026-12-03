@@ -445,6 +445,12 @@ class _SignInScreenState extends State<_SignInScreen> {
                   ),
                 ),
               ),
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: _busy ? null : () => _openTrainerDemo(context),
+                style: TextButton.styleFrom(foregroundColor: _muted),
+                child: const Text('Antrenör demosunu incele'),
+              ),
             ],
           ),
         ),
@@ -823,4 +829,22 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
       ],
     );
   }
+}
+
+/// The trainer app on sample data, for a look around before signing up (and
+/// for App Review). Nothing reaches the server; leaving discards it.
+void _openTrainerDemo(BuildContext context) {
+  final navigator = Navigator.of(context);
+  navigator.push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (context) => TrainerApp(
+        api: InMemoryGymApi(),
+        account: SignedInAccount(
+          email: 'Demo · örnek veriler',
+          signOut: navigator.pop,
+        ),
+      ),
+    ),
+  );
 }

@@ -712,6 +712,7 @@ class _MemberProfile extends StatelessWidget {
           onTap: () => _showAppearancePicker(context),
         ),
         const _AppLockTile(),
+        const _SupportTile(),
         const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: () => _confirmSignOut(context),

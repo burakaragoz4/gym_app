@@ -2,7 +2,7 @@ part of 'trainer_app.dart';
 
 Widget get _previewFooter => Center(
   child: Text(
-    'Örnek içerik · Henüz sunucuya bağlı değil',
+    'Demo · Örnek veriler, hiçbir şey kaydedilmez',
     style: TextStyle(color: _muted, fontSize: 12),
   ),
 );
@@ -961,10 +961,7 @@ class _ProfileScreen extends StatelessWidget {
           onTap: () => _editBrandColor(context),
         ),
         if (account != null) const _AppLockTile(),
-        const _ProfileMenuTile(
-          icon: Icons.help_outline_rounded,
-          title: 'Yardım ve destek',
-        ),
+        const _SupportTile(),
         if (account case final account?) ...[
           const SizedBox(height: 10),
           OutlinedButton.icon(
@@ -1875,53 +1872,6 @@ class _EmptyScheduleCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// A settings row that is not available yet; it is shown disabled instead of
-/// opening a dead-end dialog.
-class _ProfileMenuTile extends StatelessWidget {
-  const _ProfileMenuTile({required this.icon, required this.title});
-
-  final IconData icon;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 9),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(17),
-      ),
-      child: ListTile(
-        enabled: false,
-        leading: Icon(icon, color: _muted),
-        title: Text(
-          title,
-          style: TextStyle(
-            color: _muted,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        trailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-          decoration: BoxDecoration(
-            color: _canvas,
-            borderRadius: BorderRadius.circular(99),
-          ),
-          child: Text(
-            'Yakında',
-            style: TextStyle(
-              color: _muted,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
       ),
     );
   }

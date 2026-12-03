@@ -834,3 +834,28 @@ class _NotificationPrefsSheetState extends State<_NotificationPrefsSheet> {
     );
   }
 }
+
+/// Questions, contact and the privacy policy, on the public legal site.
+final _supportUrl = Uri.parse('https://legal.tbctechstudio.com.tr/support/');
+
+class _SupportTile extends StatelessWidget {
+  const _SupportTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsTile(
+      icon: Icons.help_outline_rounded,
+      title: 'Yardım ve destek',
+      subtitle: 'Sık sorulanlar ve iletişim',
+      onTap: () async {
+        final opened = await launchUrl(
+          _supportUrl,
+          mode: LaunchMode.inAppBrowserView,
+        );
+        if (!opened && context.mounted) {
+          _showSnack(context, 'Sayfa açılamadı: ${_supportUrl.host}/support');
+        }
+      },
+    );
+  }
+}
