@@ -312,10 +312,14 @@ class _MemberHome extends StatelessWidget {
               ? 'Planlanmış ders yok'
               : '${_relativeDay(next.day)} · ${next.time}',
           subtitle: next == null
-              ? 'Antrenörün ders planladığında burada görünecek'
+              ? (onRequest == null
+                    ? 'Antrenörün ders planladığında burada görünecek'
+                    : 'Ders istemek için dokun')
               : next.title,
           onTap: () {
-            if (next != null) {
+            if (next == null) {
+              onRequest?.call();
+            } else {
               _showAppointmentDetails(
                 context,
                 next,
@@ -329,6 +333,16 @@ class _MemberHome extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
+            if (onRequest case final onRequest?) ...[
+              Expanded(
+                child: _QuickAction(
+                  icon: Icons.event_available_rounded,
+                  label: 'Ders iste',
+                  onTap: onRequest,
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
             Expanded(
               child: _QuickAction(
                 icon: Icons.fitness_center_rounded,
