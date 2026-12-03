@@ -82,8 +82,26 @@ struct CleanMember {
     goal: Option<String>,
 }
 
+/// Single spaces and a capital first letter for every word, the Turkish way
+/// (i -> İ, ı -> I). The rest of each word is kept as typed.
+pub fn name_case(name: &str) -> String {
+    name.split_whitespace()
+        .map(|word| {
+            let mut chars = word.chars();
+            let first = match chars.next() {
+                Some('i') => "İ".to_owned(),
+                Some('ı') => "I".to_owned(),
+                Some(c) => c.to_uppercase().collect(),
+                None => String::new(),
+            };
+            first + chars.as_str()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn clean_member(input: &MemberInput) -> Result<CleanMember, AppError> {
-    let full_name = input.full_name.trim();
+    let full_name = &name_case(&input.full_name);
     if full_name.is_empty() || full_name.chars().count() > 120 {
         return Err(AppError::validation("full_name must be 1-120 characters"));
     }
@@ -286,4 +304,17 @@ pub async fn delete_measurement(
         return Err(AppError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::name_case;
+
+    #[test]
+    fn capitalizes_names_the_turkish_way() {
+        assert_eq!(name_case("  musab   yücel "), "Musab Yücel");
+        assert_eq!(name_case("ilknur ışık"), "İlknur Işık");
+        assert_eq!(name_case("çağla öztürk"), "Çağla Öztürk");
+        assert_eq!(name_case("DeLorean mcDonald"), "DeLorean McDonald");
+    }
 }
