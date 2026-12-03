@@ -35,10 +35,10 @@ Port-forward açıkken ayrı terminalde `curl http://127.0.0.1:18080/readyz` ça
 
 PostgreSQL, K3s'in `local-path` storage class'ında 5 GiB persistent volume kullanır. `gym-app` namespace'ini veya PVC'yi silmek veriyi silebilir.
 
-Sunucuda her gün 03:30'da otomatik yedek alınır (`/var/backups/gym_app`, son 14 gün saklanır, log: `/var/log/gym_app_backup.log`). Zamanlamayı bir kez kurmak ve elle yedek almak için:
+Sunucuda her gün 03:30'da otomatik yedek alınır (`/var/backups/gym_app`, son 14 gün saklanır, log: `/var/log/gym_app_backup.log`). Her gün 10:00'da HTTPS sertifikasının bitiş tarihi de kontrol edilir; 30 günden az kalınca antrenöre haftada bir uygulama bildirimi gider (log: `/var/log/gym_app_cert_check.log`). Zamanlamaları bir kez kurmak ve elle yedek almak için:
 
 ```sh
-bash deploy/k8s/install-backup-cron.sh
+bash deploy/k8s/install-cron.sh
 bash deploy/k8s/backup-postgres.sh
 ```
 
