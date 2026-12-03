@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::{AppState, auth::Trainer, error::AppError};
 
-const EXERCISE_COLUMNS: &str = "id, day_id, name, sets, reps, rest_seconds";
+const EXERCISE_COLUMNS: &str = "id, day_id, name, sets, reps, rest_seconds, duration_seconds";
 
 #[derive(Serialize)]
 pub struct WorkoutDay {
@@ -27,6 +27,8 @@ pub struct Exercise {
     sets: i32,
     reps: i32,
     rest_seconds: i32,
+    /// Seconds per set for timed exercises; `reps` is 1 then.
+    duration_seconds: Option<i32>,
 }
 
 #[derive(Deserialize)]
@@ -41,6 +43,8 @@ pub struct ExerciseInput {
     reps: i32,
     #[serde(default)]
     rest_seconds: i32,
+    #[serde(default)]
+    duration_seconds: Option<i32>,
 }
 
 fn clean_name(value: &str, field: &str) -> Result<String, AppError> {
@@ -66,7 +70,24 @@ fn validate_exercise(input: &ExerciseInput) -> Result<String, AppError> {
             "rest_seconds must be between 0 and 900",
         ));
     }
+    if input
+        .duration_seconds
+        .is_some_and(|seconds| !(5..=3600).contains(&seconds))
+    {
+        return Err(AppError::validation(
+            "duration_seconds must be between 5 and 3600",
+        ));
+    }
     Ok(name)
+}
+
+/// Timed exercises store 1 repetition.
+fn reps(input: &ExerciseInput) -> i32 {
+    if input.duration_seconds.is_some() {
+        1
+    } else {
+        input.reps
+    }
 }
 
 /// A member's training plan in display order.
@@ -78,7 +99,7 @@ pub async fn days_of_member(db: &PgPool, member_id: Uuid) -> Result<Vec<WorkoutD
     .fetch_all(db)
     .await?;
     let exercises = sqlx::query_as::<_, Exercise>(
-        "SELECT e.id, e.day_id, e.name, e.sets, e.reps, e.rest_seconds \
+        "SELECT e.id, e.day_id, e.name, e.sets, e.reps, e.rest_seconds, e.duration_seconds \
          FROM workout_exercises e JOIN workout_days d ON d.id = e.day_id \
          WHERE d.member_id = $1 ORDER BY e.position, e.created_at",
     )
@@ -152,16 +173,18 @@ pub async fn add_exercise(
 ) -> Result<(StatusCode, Json<Exercise>), AppError> {
     let name = validate_exercise(&input)?;
     let exercise = sqlx::query_as::<_, Exercise>(&format!(
-        "INSERT INTO workout_exercises (day_id, name, sets, reps, rest_seconds, position) \
-         SELECT $1, $2, $3, $4, $5, COALESCE(MAX(position) + 1, 0) \
+        "INSERT INTO workout_exercises \
+             (day_id, name, sets, reps, rest_seconds, duration_seconds, position) \
+         SELECT $1, $2, $3, $4, $5, $6, COALESCE(MAX(position) + 1, 0) \
          FROM workout_exercises WHERE day_id = $1 \
          RETURNING {EXERCISE_COLUMNS}"
     ))
     .bind(day_id)
     .bind(name)
     .bind(input.sets)
-    .bind(input.reps)
+    .bind(reps(&input))
     .bind(input.rest_seconds)
+    .bind(input.duration_seconds)
     .fetch_one(&state.db)
     .await?;
     Ok((StatusCode::CREATED, Json(exercise)))
@@ -175,14 +198,16 @@ pub async fn update_exercise(
 ) -> Result<Json<Exercise>, AppError> {
     let name = validate_exercise(&input)?;
     let exercise = sqlx::query_as::<_, Exercise>(&format!(
-        "UPDATE workout_exercises SET name = $2, sets = $3, reps = $4, rest_seconds = $5 \
+        "UPDATE workout_exercises \
+         SET name = $2, sets = $3, reps = $4, rest_seconds = $5, duration_seconds = $6 \
          WHERE id = $1 RETURNING {EXERCISE_COLUMNS}"
     ))
     .bind(exercise_id)
     .bind(name)
     .bind(input.sets)
-    .bind(input.reps)
+    .bind(reps(&input))
     .bind(input.rest_seconds)
+    .bind(input.duration_seconds)
     .fetch_optional(&state.db)
     .await?
     .ok_or(AppError::NotFound)?;

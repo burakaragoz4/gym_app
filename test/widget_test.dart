@@ -176,6 +176,40 @@ void main() {
     expect(find.text('4 set × 10 tekrar · 60 sn dinlenme'), findsOneWidget);
   });
 
+  testWidgets('a plank is added as a timed exercise', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elif Şahin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Antrenman'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Antrenman günü ekle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Üst vücut'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Günü ekle'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Plank'));
+    await tester.tap(find.text('Plank'));
+    await tester.pumpAndSettle();
+    expect(find.text('30 sn'), findsOneWidget);
+    await tester.tap(find.byTooltip('Süre (her set) artır'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hareketi ekle'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('3 set × 35 sn · 60 sn dinlenme'), findsOneWidget);
+  });
+
   testWidgets('edits nutrition notes and adds a meal to a new diet day', (
     WidgetTester tester,
   ) async {

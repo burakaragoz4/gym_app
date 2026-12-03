@@ -651,6 +651,7 @@ class _Exercise {
     required this.sets,
     required this.reps,
     required this.restSeconds,
+    this.durationSeconds,
     this.id = '',
   });
 
@@ -660,6 +661,7 @@ class _Exercise {
     sets: exercise.sets,
     reps: exercise.reps,
     restSeconds: exercise.restSeconds,
+    durationSeconds: exercise.durationSeconds,
   );
 
   /// Empty until the exercise is saved.
@@ -669,9 +671,20 @@ class _Exercise {
   final int reps;
   final int restSeconds;
 
+  /// Seconds per set for timed exercises; null counts repetitions.
+  final int? durationSeconds;
+
+  /// "10 tekrar", "45 sn" or "1 dk 30 sn".
+  String get perSet => switch (durationSeconds) {
+    null => '$reps tekrar',
+    final s when s < 60 => '$s sn',
+    final s when s % 60 == 0 => '${s ~/ 60} dk',
+    final s => '${s ~/ 60} dk ${s % 60} sn',
+  };
+
   String get detail => restSeconds == 0
-      ? '$sets set × $reps tekrar'
-      : '$sets set × $reps tekrar · $restSeconds sn dinlenme';
+      ? '$sets set × $perSet'
+      : '$sets set × $perSet · $restSeconds sn dinlenme';
 }
 
 /// One training day of a member's plan, e.g. "Üst vücut".
@@ -1365,6 +1378,7 @@ class _Studio extends ChangeNotifier {
       sets: draft.sets,
       reps: draft.reps,
       restSeconds: draft.restSeconds,
+      durationSeconds: draft.durationSeconds,
     );
     day.exercises.add(_Exercise.fromApi(saved));
     notifyListeners();
@@ -1381,6 +1395,7 @@ class _Studio extends ChangeNotifier {
       sets: draft.sets,
       reps: draft.reps,
       restSeconds: draft.restSeconds,
+      durationSeconds: draft.durationSeconds,
     );
     final index = day.exercises.indexWhere((item) => item.id == old.id);
     if (index >= 0) day.exercises[index] = _Exercise.fromApi(saved);

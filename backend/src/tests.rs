@@ -1605,3 +1605,53 @@ async fn notification_preferences_decide_what_is_queued(db: PgPool) {
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(count("Yeni ders talebi").await, 0);
 }
+
+#[sqlx::test]
+async fn timed_exercises_keep_seconds_instead_of_reps(db: PgPool) {
+    let app = test_app(db);
+    let member = create_member(&app, "Ayşe Demir").await;
+    let (_, day) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member}/workout-days"),
+        Some(json!({ "title": "Core" })),
+    )
+    .await;
+    let day_id = day["id"].as_str().expect("day");
+
+    let (status, plank) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/workout-days/{day_id}/exercises"),
+        Some(json!({ "name": "Plank", "sets": 3, "reps": 12, "rest_seconds": 30, "duration_seconds": 45 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(plank["duration_seconds"], 45);
+    assert_eq!(plank["reps"], 1);
+
+    // Back to repetitions.
+    let id = plank["id"].as_str().expect("id");
+    let (status, crunch) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/exercises/{id}"),
+        Some(json!({ "name": "Crunch", "sets": 3, "reps": 15, "rest_seconds": 30 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(crunch["duration_seconds"], Value::Null);
+    assert_eq!(crunch["reps"], 15);
+
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/exercises/{id}"),
+        Some(json!({ "name": "Plank", "sets": 3, "reps": 1, "duration_seconds": 2 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (_, detail) = call(&app, Method::GET, &format!("/v1/members/{member}"), None).await;
+    assert_eq!(detail["workout_days"][0]["exercises"][0]["name"], "Crunch");
+}

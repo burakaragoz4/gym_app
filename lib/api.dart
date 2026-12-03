@@ -22,6 +22,7 @@ class ApiExercise {
     required this.sets,
     required this.reps,
     required this.restSeconds,
+    this.durationSeconds,
   });
 
   factory ApiExercise.fromJson(Map<String, dynamic> json) => ApiExercise(
@@ -30,6 +31,7 @@ class ApiExercise {
     sets: json['sets'] as int,
     reps: json['reps'] as int,
     restSeconds: json['rest_seconds'] as int,
+    durationSeconds: json['duration_seconds'] as int?,
   );
 
   final String id;
@@ -37,6 +39,9 @@ class ApiExercise {
   final int sets;
   final int reps;
   final int restSeconds;
+
+  /// Seconds per set for timed exercises (a plank); [reps] is 1 then.
+  final int? durationSeconds;
 }
 
 class ApiWorkoutDay {
@@ -435,6 +440,7 @@ abstract class GymApi {
     required int sets,
     required int reps,
     required int restSeconds,
+    int? durationSeconds,
   });
 
   Future<ApiExercise> updateExercise(
@@ -443,6 +449,7 @@ abstract class GymApi {
     required int sets,
     required int reps,
     required int restSeconds,
+    int? durationSeconds,
   });
 
   Future<void> deleteExercise(String id);
@@ -832,12 +839,19 @@ class HttpGymApi implements GymApi, MemberApi {
   Future<void> deleteWorkoutDay(String id) =>
       _send('DELETE', '/v1/workout-days/$id');
 
-  Map<String, Object> _exerciseBody(
+  Map<String, Object?> _exerciseBody(
     String name,
     int sets,
     int reps,
     int restSeconds,
-  ) => {'name': name, 'sets': sets, 'reps': reps, 'rest_seconds': restSeconds};
+    int? durationSeconds,
+  ) => {
+    'name': name,
+    'sets': sets,
+    'reps': reps,
+    'rest_seconds': restSeconds,
+    'duration_seconds': durationSeconds,
+  };
 
   @override
   Future<ApiExercise> addExercise(
@@ -846,11 +860,12 @@ class HttpGymApi implements GymApi, MemberApi {
     required int sets,
     required int reps,
     required int restSeconds,
+    int? durationSeconds,
   }) async => ApiExercise.fromJson(
     await _send(
           'POST',
           '/v1/workout-days/$dayId/exercises',
-          body: _exerciseBody(name, sets, reps, restSeconds),
+          body: _exerciseBody(name, sets, reps, restSeconds, durationSeconds),
         )
         as Map<String, dynamic>,
   );
@@ -862,11 +877,12 @@ class HttpGymApi implements GymApi, MemberApi {
     required int sets,
     required int reps,
     required int restSeconds,
+    int? durationSeconds,
   }) async => ApiExercise.fromJson(
     await _send(
           'PUT',
           '/v1/exercises/$id',
-          body: _exerciseBody(name, sets, reps, restSeconds),
+          body: _exerciseBody(name, sets, reps, restSeconds, durationSeconds),
         )
         as Map<String, dynamic>,
   );

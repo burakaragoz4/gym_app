@@ -1282,6 +1282,9 @@ class _WorkoutDaySheetState extends State<_WorkoutDaySheet> {
   }
 }
 
+/// Suggestions that are held for a time rather than repeated.
+const _timedSuggestions = {'Plank'};
+
 /// Creates or edits an exercise and pops it as an [_Exercise].
 class _ExerciseSheet extends StatefulWidget {
   const _ExerciseSheet({required this.dayTitle, this.initial});
@@ -1299,6 +1302,11 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
   late int _sets = widget.initial?.sets ?? 3;
   late int _reps = widget.initial?.reps ?? 10;
   late int _rest = widget.initial?.restSeconds ?? 60;
+  late bool _timed = widget.initial?.durationSeconds != null;
+  late int _seconds = widget.initial?.durationSeconds ?? 30;
+
+  /// Bigger steps for longer holds.
+  int get _secondsStep => _seconds < 60 ? 5 : (_seconds < 300 ? 15 : 60);
 
   @override
   void dispose() {
@@ -1312,8 +1320,9 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
       _Exercise(
         name: _controller.text.trim(),
         sets: _sets,
-        reps: _reps,
+        reps: _timed ? 1 : _reps,
         restSeconds: _rest,
+        durationSeconds: _timed ? _seconds : null,
       ),
     );
   }
@@ -1354,6 +1363,8 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
                   onTap: () => setState(() {
                     FocusManager.instance.primaryFocus?.unfocus();
                     _controller.text = suggestion;
+                    // Holds are timed.
+                    _timed = _timedSuggestions.contains(suggestion);
                   }),
                 ),
             ],
@@ -1365,12 +1376,60 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
             onDecrease: _sets > 1 ? () => setState(() => _sets--) : null,
             onIncrease: _sets < 10 ? () => setState(() => _sets++) : null,
           ),
-          _StepperRow(
-            label: 'Tekrar',
-            value: '$_reps',
-            onDecrease: _reps > 1 ? () => setState(() => _reps--) : null,
-            onIncrease: _reps < 50 ? () => setState(() => _reps++) : null,
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(
+                  value: false,
+                  label: Text('Tekrar'),
+                  icon: Icon(Icons.repeat_rounded),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text('Süre'),
+                  icon: Icon(Icons.timer_outlined),
+                ),
+              ],
+              selected: {_timed},
+              onSelectionChanged: (value) =>
+                  setState(() => _timed = value.single),
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                selectedBackgroundColor: _ink,
+                selectedForegroundColor: _onInk,
+                foregroundColor: _ink,
+              ),
+            ),
           ),
+          if (_timed)
+            _StepperRow(
+              label: 'Süre (her set)',
+              value: _Exercise(
+                name: '',
+                sets: 1,
+                reps: 1,
+                restSeconds: 0,
+                durationSeconds: _seconds,
+              ).perSet,
+              onDecrease: _seconds > 5
+                  ? () => setState(() {
+                      _seconds -= _seconds <= 60
+                          ? 5
+                          : (_seconds <= 300 ? 15 : 60);
+                    })
+                  : null,
+              onIncrease: _seconds < 3600
+                  ? () => setState(() => _seconds += _secondsStep)
+                  : null,
+            )
+          else
+            _StepperRow(
+              label: 'Tekrar',
+              value: '$_reps',
+              onDecrease: _reps > 1 ? () => setState(() => _reps--) : null,
+              onIncrease: _reps < 50 ? () => setState(() => _reps++) : null,
+            ),
           _StepperRow(
             label: 'Dinlenme',
             value: _rest == 0 ? 'Yok' : '$_rest sn',

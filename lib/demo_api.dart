@@ -83,7 +83,8 @@ class InMemoryGymApi implements GymApi, MemberApi {
           name: 'Plank',
           sets: 3,
           reps: 1,
-          restSeconds: 45,
+          restSeconds: 30,
+          durationSeconds: 45,
         ),
       ],
     );
@@ -451,13 +452,15 @@ class InMemoryGymApi implements GymApi, MemberApi {
     required int sets,
     required int reps,
     required int restSeconds,
+    int? durationSeconds,
   }) async {
     final exercise = ApiExercise(
       id: _id('e'),
       name: name,
       sets: sets,
-      reps: reps,
+      reps: durationSeconds == null ? reps : 1,
       restSeconds: restSeconds,
+      durationSeconds: durationSeconds,
     );
     _day(dayId).exercises.add(exercise);
     return exercise;
@@ -470,6 +473,7 @@ class InMemoryGymApi implements GymApi, MemberApi {
     required int sets,
     required int reps,
     required int restSeconds,
+    int? durationSeconds,
   }) async {
     for (final day in _members.expand((member) => member.workoutDays)) {
       final index = day.exercises.indexWhere((item) => item.id == id);
@@ -478,8 +482,9 @@ class InMemoryGymApi implements GymApi, MemberApi {
         id: id,
         name: name,
         sets: sets,
-        reps: reps,
+        reps: durationSeconds == null ? reps : 1,
         restSeconds: restSeconds,
+        durationSeconds: durationSeconds,
       );
     }
     throw _notFound;
