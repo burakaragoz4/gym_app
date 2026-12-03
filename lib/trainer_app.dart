@@ -1524,7 +1524,9 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    PushRegistration.tapped.addListener(_onNotificationTap);
     _studio.load().then((_) {
+      _onNotificationTap();
       final tab = widget.openMemberTab;
       if (tab == null || !mounted || _studio.members.isEmpty) return;
       _openMember(_studio.members.first, initialTab: tab);
@@ -1534,8 +1536,19 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    PushRegistration.tapped.removeListener(_onNotificationTap);
     _studio.dispose();
     super.dispose();
+  }
+
+  /// A tapped "new request" notification opens the requests once loaded.
+  void _onNotificationTap() {
+    if (PushRegistration.tapped.value != 'lesson_request') return;
+    if (!mounted || _studio.loading) return;
+    PushRegistration.tapped.value = null;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() => _selectedTab = 0);
+    _openRequests();
   }
 
   @override

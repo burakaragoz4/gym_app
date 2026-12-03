@@ -68,8 +68,8 @@ pub async fn queue_for_member(
     body: &str,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO notifications (account_id, title, body) \
-         SELECT m.account_id, $2, $3 FROM members m \
+        "INSERT INTO notifications (account_id, title, body, kind) \
+         SELECT m.account_id, $2, $3, 'lessons' FROM members m \
          LEFT JOIN notification_preferences p ON p.account_id = m.account_id \
          WHERE m.id = $1 AND m.account_id IS NOT NULL AND COALESCE(p.lesson_updates, TRUE)",
     )
@@ -88,8 +88,8 @@ pub async fn queue_for_trainers(
     body: &str,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO notifications (account_id, title, body) \
-         SELECT a.id, $1, $2 FROM accounts a \
+        "INSERT INTO notifications (account_id, title, body, kind) \
+         SELECT a.id, $1, $2, 'lesson_request' FROM accounts a \
          LEFT JOIN notification_preferences p ON p.account_id = a.id \
          WHERE a.role = 'trainer' AND a.is_active AND COALESCE(p.lesson_requests, TRUE)",
     )
@@ -231,12 +231,14 @@ async fn queue(
     title: &str,
     body: &str,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("INSERT INTO notifications (account_id, title, body) VALUES ($1, $2, $3)")
-        .bind(account_id)
-        .bind(title)
-        .bind(body)
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO notifications (account_id, title, body, kind) VALUES ($1, $2, $3, 'lessons')",
+    )
+    .bind(account_id)
+    .bind(title)
+    .bind(body)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
@@ -393,7 +395,7 @@ impl FcmSender {
         Ok(grant.access_token)
     }
 
-    pub async fn send(&self, token: &str, title: &str, body: &str) -> SendOutcome {
+    pub async fn send(&self, token: &str, title: &str, body: &str, kind: &str) -> SendOutcome {
         let access = match self.access_token().await {
             Ok(access) => access,
             Err(error) => {
@@ -409,6 +411,7 @@ impl FcmSender {
             "message": {
                 "token": token,
                 "notification": { "title": title, "body": body },
+                "data": { "kind": kind },
                 "apns": { "payload": { "aps": { "sound": "default" } } },
                 "android": { "priority": "high" }
             }
@@ -448,15 +451,15 @@ impl FcmSender {
 /// Sends what is queued. A message counts as sent once any of the account's
 /// phones took it; with no phones it is simply marked done.
 async fn send_pending(db: &PgPool, sender: &FcmSender) -> Result<(), sqlx::Error> {
-    let pending: Vec<(Uuid, Uuid, String, String)> = sqlx::query_as(
-        "SELECT id, account_id, title, body FROM notifications \
+    let pending: Vec<(Uuid, Uuid, String, String, String)> = sqlx::query_as(
+        "SELECT id, account_id, title, body, kind FROM notifications \
          WHERE sent_at IS NULL AND attempts < $1 AND created_at > NOW() - INTERVAL '1 day' \
          ORDER BY created_at LIMIT 100",
     )
     .bind(MAX_ATTEMPTS)
     .fetch_all(db)
     .await?;
-    for (id, account_id, title, body) in pending {
+    for (id, account_id, title, body, kind) in pending {
         let tokens: Vec<(String,)> =
             sqlx::query_as("SELECT token FROM device_tokens WHERE account_id = $1")
                 .bind(account_id)
@@ -464,7 +467,7 @@ async fn send_pending(db: &PgPool, sender: &FcmSender) -> Result<(), sqlx::Error
                 .await?;
         let mut retry = false;
         for (token,) in &tokens {
-            match sender.send(token, &title, &body).await {
+            match sender.send(token, &title, &body, &kind).await {
                 SendOutcome::Sent => {}
                 SendOutcome::Gone => {
                     sqlx::query("DELETE FROM device_tokens WHERE token = $1")

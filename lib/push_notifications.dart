@@ -17,6 +17,33 @@ import 'api.dart';
 class PushRegistration {
   PushRegistration(this._api);
 
+  /// What the last tapped notification was about (`lesson_request`,
+  /// `lessons`), until a screen handles it and sets it back to null.
+  static final tapped = ValueNotifier<String?>(null);
+  static bool _listening = false;
+
+  /// Starts watching for taps on notifications, including the one that
+  /// launched the app. Safe to call more than once.
+  static void watchTaps() {
+    if (_listening) return;
+    _listening = true;
+    try {
+      FirebaseMessaging.onMessageOpenedApp.listen(_onTap);
+      FirebaseMessaging.instance.getInitialMessage().then((message) {
+        if (message != null) _onTap(message);
+      });
+    } on Object catch (error) {
+      debugPrint('Notification taps unavailable: $error');
+    }
+  }
+
+  static void _onTap(RemoteMessage message) {
+    final kind = message.data['kind'];
+    // A new value each time, so the same kind twice still notifies.
+    tapped.value = null;
+    if (kind is String) tapped.value = kind;
+  }
+
   final HttpGymApi _api;
   StreamSubscription<String>? _refresh;
   String? _token;
@@ -25,6 +52,7 @@ class PushRegistration {
 
   /// Asks for permission once (iOS shows its own prompt) and registers.
   Future<void> start() async {
+    watchTaps();
     try {
       final messaging = FirebaseMessaging.instance;
       final settings = await messaging.requestPermission();

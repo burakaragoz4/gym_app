@@ -1445,7 +1445,7 @@ async fn members_request_lessons_and_the_trainer_answers(db: PgPool) {
 
     let (trainer_notes,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM notifications n JOIN accounts a ON a.id = n.account_id \
-         WHERE a.role = 'trainer' AND n.title = 'Yeni ders talebi'",
+         WHERE a.role = 'trainer' AND n.title = 'Yeni ders talebi' AND n.kind = 'lesson_request'",
     )
     .fetch_one(&db)
     .await

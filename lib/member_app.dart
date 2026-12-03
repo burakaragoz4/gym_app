@@ -39,13 +39,25 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _load();
+    PushRegistration.tapped.addListener(_onNotificationTap);
+    _load().then((_) => _onNotificationTap());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    PushRegistration.tapped.removeListener(_onNotificationTap);
     super.dispose();
+  }
+
+  /// A lesson notification shows the home page with fresh lessons.
+  void _onNotificationTap() {
+    if (PushRegistration.tapped.value != 'lessons') return;
+    if (!mounted || _loading) return;
+    PushRegistration.tapped.value = null;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() => _tab = 0);
+    _load();
   }
 
   @override

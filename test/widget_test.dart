@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:gym_app/demo_api.dart';
 import 'package:gym_app/main.dart';
+import 'package:gym_app/push_notifications.dart';
 import 'package:gym_app/trainer_app.dart';
 
 void main() {
@@ -482,6 +483,31 @@ void main() {
     await tester.tap(find.byType(NavigationDestination).first);
     await tester.pumpAndSettle();
     expect(find.textContaining('Ahmet 👋'), findsOneWidget);
+  });
+
+  testWidgets('tapping a request notification opens the requests', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = InMemoryGymApi();
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    await api.requestLesson(
+      startsAt: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 7),
+      durationMinutes: 60,
+    );
+    await tester.pumpWidget(GymApp(api: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+
+    PushRegistration.tapped.value = 'lesson_request';
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ders talepleri'), findsOneWidget);
+    expect(find.text('Onayla'), findsOneWidget);
+    expect(PushRegistration.tapped.value, isNull);
   });
 
   testWidgets('trainer approves a member lesson request', (

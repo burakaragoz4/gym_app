@@ -15,3 +15,7 @@ CREATE TABLE notification_preferences (
 
 -- The trainer's own reminder is tracked apart from the member's.
 ALTER TABLE lessons ADD COLUMN trainer_reminder_queued_at TIMESTAMPTZ;
+
+-- What a notification is about, so the app can open the right screen when
+-- it is tapped: 'lesson_request' (trainer) or 'lessons' (member).
+ALTER TABLE notifications ADD COLUMN kind TEXT NOT NULL DEFAULT 'general';
