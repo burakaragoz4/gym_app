@@ -672,6 +672,15 @@ class InMemoryGymApi implements GymApi, MemberApi {
     );
   }
 
+  String _trainerName = 'Antrenör';
+
+  @override
+  Future<String> trainerName() async => _trainerName;
+
+  @override
+  Future<String> setTrainerName(String name) async =>
+      _trainerName = name.trim().split(RegExp(r'\s+')).join(' ');
+
   final List<ApiLessonRequest> _requests = [];
 
   @override

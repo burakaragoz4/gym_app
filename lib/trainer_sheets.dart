@@ -2341,3 +2341,48 @@ class _LessonRequestTile extends StatelessWidget {
     );
   }
 }
+
+class _NameSheet extends StatefulWidget {
+  const _NameSheet({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_NameSheet> createState() => _NameSheetState();
+}
+
+class _NameSheetState extends State<_NameSheet> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _controller.text.trim();
+    if (name.isNotEmpty) Navigator.of(context).pop(name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _FormSheet(
+      title: 'Adın',
+      subtitle: 'Üyelerin uygulamada antrenörleri olarak bu adı görür.',
+      submitLabel: 'Kaydet',
+      onSubmit: _submit,
+      children: [
+        TextField(
+          controller: _controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(hintText: 'Örn. Ahmet Yücel'),
+        ),
+      ],
+    );
+  }
+}

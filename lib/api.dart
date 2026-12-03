@@ -485,6 +485,12 @@ abstract class GymApi {
 
   Future<void> deleteLesson(String id);
 
+  /// The trainer's own display name ("Antrenör" until set).
+  Future<String> trainerName();
+
+  /// Saves and returns the cleaned-up name.
+  Future<String> setTrainerName(String name);
+
   /// Member requests waiting for an answer, soonest first.
   Future<List<ApiLessonRequest>> lessonRequests();
 
@@ -517,6 +523,9 @@ abstract class MemberApi {
 
   /// Lesson lengths the studio offers, in minutes.
   Future<List<int>> lessonDurations();
+
+  /// The studio trainer's display name.
+  Future<String> trainerName();
 
   /// The caller's open and recently declined requests.
   Future<List<ApiLessonRequest>> myLessonRequests();
@@ -1105,6 +1114,18 @@ class HttpGymApi implements GymApi, MemberApi {
 
   @override
   Future<void> deleteMe() => _send('DELETE', '/v1/me');
+
+  @override
+  Future<String> trainerName() async =>
+      ((await _send('GET', '/v1/trainer'))
+              as Map<String, dynamic>)['display_name']
+          as String;
+
+  @override
+  Future<String> setTrainerName(String name) async =>
+      ((await _send('PUT', '/v1/trainer', body: {'display_name': name}))
+              as Map<String, dynamic>)['display_name']
+          as String;
 
   List<ApiLessonRequest> _requests(dynamic json) => [
     for (final item in json as List<dynamic>)

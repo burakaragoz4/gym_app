@@ -410,13 +410,15 @@ class _SettingsTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.onTap,
+    this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+
+  /// Null shows an information row without a chevron.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -444,7 +446,9 @@ class _SettingsTile extends StatelessWidget {
             subtitle,
             style: TextStyle(color: _muted, fontSize: 12),
           ),
-          trailing: Icon(Icons.chevron_right_rounded, color: _muted),
+          trailing: onTap == null
+              ? null
+              : Icon(Icons.chevron_right_rounded, color: _muted),
         ),
       ),
     );

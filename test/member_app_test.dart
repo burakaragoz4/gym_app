@@ -11,6 +11,9 @@ class _FakeMemberApi implements MemberApi {
   Future<List<int>> lessonDurations() async => [45, 60, 90];
 
   @override
+  Future<String> trainerName() async => 'Ahmet Yücel';
+
+  @override
   Future<List<ApiLessonRequest>> myLessonRequests() async => [...requests];
 
   @override

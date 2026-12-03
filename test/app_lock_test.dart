@@ -129,6 +129,6 @@ void main() {
     await tester.tap(find.text('Kilidi aç'));
     await tester.pumpAndSettle();
     expect(find.text('Form Studio kilitli'), findsNothing);
-    expect(find.text('Bugün kontrol sende.'), findsOneWidget);
+    expect(find.text('Genel bakış'), findsOneWidget);
   });
 }

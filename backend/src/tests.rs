@@ -1257,7 +1257,7 @@ async fn lesson_changes_queue_notifications_for_registered_members(db: PgPool) {
 #[sqlx::test]
 async fn members_request_lessons_and_the_trainer_answers(db: PgPool) {
     let app = test_app(db.clone());
-    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let _ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
     let _can = sign_up_member(&app, "Can Yılmaz", "user-can").await;
     let at = |days: i64, hour: u32| {
         (chrono::Utc::now().date_naive() + chrono::Duration::days(days))
@@ -1455,4 +1455,46 @@ async fn members_request_lessons_and_the_trainer_answers(db: PgPool) {
 
 fn urlencode(value: &str) -> String {
     value.replace('+', "%2B").replace(':', "%3A")
+}
+
+#[sqlx::test]
+async fn trainer_sets_a_name_members_can_read(db: PgPool) {
+    let app = test_app(db);
+    let _ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+
+    let (status, name) = send(&app, Method::GET, "/v1/trainer", None, Some("user-ayse")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(name["display_name"], "Antrenör");
+
+    let (status, saved) = call(
+        &app,
+        Method::PUT,
+        "/v1/trainer",
+        Some(json!({ "display_name": "  Ahmet   Yücel " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved["display_name"], "Ahmet Yücel");
+    let (_, name) = send(&app, Method::GET, "/v1/trainer", None, Some("user-ayse")).await;
+    assert_eq!(name["display_name"], "Ahmet Yücel");
+
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        "/v1/trainer",
+        Some(json!({ "display_name": "Ayşe" })),
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        "/v1/trainer",
+        Some(json!({ "display_name": "  " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = send(&app, Method::GET, "/v1/trainer", None, Some(STRANGER_TOKEN)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }

@@ -10,6 +10,7 @@ mod members;
 mod push;
 mod requests;
 mod schedule;
+mod trainer;
 mod workouts;
 
 use std::{env, net::SocketAddr, sync::Arc};
@@ -111,6 +112,7 @@ fn app(state: AppState) -> Router {
             "/v1/lesson-requests/{request_id}/reject",
             post(requests::reject),
         )
+        .route("/v1/trainer", get(trainer::get).put(trainer::put))
         .route(
             "/v1/devices",
             post(push::register_device).delete(push::unregister_device),

@@ -12,7 +12,7 @@ void main() {
     await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Bugün kontrol sende.'), findsOneWidget);
+    expect(find.text('Genel bakış'), findsOneWidget);
     expect(find.text('Program'), findsOneWidget);
     expect(find.text('Üyeler'), findsOneWidget);
   });
@@ -422,6 +422,32 @@ void main() {
         expect(contrast(palette.ink, tint), greaterThan(7));
       }
     }
+  });
+
+  testWidgets('trainer sets their name and is greeted by it', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = InMemoryGymApi();
+    await tester.pumpWidget(GymApp(api: api));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Adını ekle'), findsOneWidget);
+    await tester.tap(find.byTooltip('Adını düzenle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), ' Ahmet  Yücel ');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+
+    expect(await api.trainerName(), 'Ahmet Yücel');
+    expect(find.text('Ahmet Yücel'), findsOneWidget);
+    await tester.tap(find.byType(NavigationDestination).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ahmet 👋'), findsOneWidget);
   });
 
   testWidgets('trainer approves a member lesson request', (

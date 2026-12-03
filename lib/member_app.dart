@@ -30,6 +30,7 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
 
   /// Null while unknown (an older server without requests).
   List<int>? _durations;
+  String? _trainerName;
   bool _loading = true;
   String? _error;
   late int _tab = widget.initialTab;
@@ -88,14 +89,16 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
 
   Future<void> _loadRequests() async {
     try {
-      final (requests, durations) = await (
+      final (requests, durations, trainer) = await (
         widget.api.myLessonRequests(),
         widget.api.lessonDurations(),
+        widget.api.trainerName(),
       ).wait;
       if (!mounted) return;
       setState(() {
         _requests = requests;
         _durations = durations;
+        _trainerName = trainer == 'Antrenör' ? null : trainer;
       });
     } on Object {
       // Requests are optional; the rest of the app works without them.
@@ -202,7 +205,11 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
         children: [for (final day in member.diet) _DietDayCard(day: day)],
       ),
       _MeasurementsTab(measurements: member.measurements),
-      _MemberProfile(member: member, account: widget.account),
+      _MemberProfile(
+        member: member,
+        account: widget.account,
+        trainerName: _trainerName,
+      ),
     ];
 
     return Scaffold(
@@ -526,10 +533,17 @@ class _NotesCard extends StatelessWidget {
 }
 
 class _MemberProfile extends StatelessWidget {
-  const _MemberProfile({required this.member, required this.account});
+  const _MemberProfile({
+    required this.member,
+    required this.account,
+    this.trainerName,
+  });
 
   final _Member member;
   final SignedInAccount account;
+
+  /// Null until the trainer has set a name.
+  final String? trainerName;
 
   Future<void> _deleteAccount(BuildContext context) async {
     final delete = account.deleteAccount;
@@ -608,6 +622,14 @@ class _MemberProfile extends StatelessWidget {
             ],
           ),
         ),
+        if (trainerName case final trainerName?) ...[
+          const SizedBox(height: 10),
+          _SettingsTile(
+            icon: Icons.sports_rounded,
+            title: 'Antrenörün',
+            subtitle: trainerName,
+          ),
+        ],
         const SizedBox(height: 12),
         _DetailInfoCard(
           icon: Icons.flag_outlined,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io' show Platform;
 
 import 'package:app_links/app_links.dart';
@@ -927,6 +928,13 @@ class _Studio extends ChangeNotifier {
   /// Member requests waiting for an answer, soonest first.
   List<ApiLessonRequest> lessonRequests = const [];
 
+  /// The trainer's name; "Antrenör" until they set one.
+  String trainerName = 'Antrenör';
+
+  /// First name for greetings, or null while no real name is set.
+  String? get trainerFirstName =>
+      trainerName == 'Antrenör' ? null : trainerName.split(' ').first;
+
   /// Lesson lengths offered when planning, in minutes.
   List<int> lessonDurations = const [30, 45, 60, 90];
 
@@ -958,6 +966,11 @@ class _Studio extends ChangeNotifier {
         // An older server without the setting: keep the defaults.
       }
       await _loadRequests();
+      try {
+        trainerName = await _api.trainerName();
+      } on ApiException {
+        // An older server without names.
+      }
       _schedule.clear();
       _agenda.clear();
       _loadedWeeks.clear();
@@ -1073,6 +1086,11 @@ class _Studio extends ChangeNotifier {
       await _loadRequests();
       notifyListeners();
     }
+  }
+
+  Future<void> setTrainerName(String name) async {
+    trainerName = await _api.setTrainerName(name);
+    notifyListeners();
   }
 
   Future<void> setLessonDurations(List<int> minutes) async {
@@ -1576,6 +1594,7 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
               studio: _studio,
               onEditHours: _editWorkingHours,
               onEditDurations: _editLessonDurations,
+              onEditName: _editName,
               account: widget.account,
             ),
           ],
@@ -1762,6 +1781,21 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
       return true;
     });
     if (saved == true && mounted) _notify('Çalışma saatleri kaydedildi.');
+  }
+
+  Future<void> _editName() async {
+    final name = await _showFormSheet<String>(
+      context,
+      _NameSheet(
+        initial: _studio.trainerFirstName == null ? '' : _studio.trainerName,
+      ),
+    );
+    if (name == null || name.isEmpty || !mounted) return;
+    final saved = await _guard(context, () async {
+      await _studio.setTrainerName(name);
+      return true;
+    });
+    if (saved == true && mounted) _notify('Adın kaydedildi.');
   }
 
   Future<void> _editLessonDurations() async {

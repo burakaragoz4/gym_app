@@ -31,7 +31,6 @@ pub struct SignedIn {
 /// The Firebase user named by `BOOTSTRAP_TRAINER_UID` gets a trainer account
 /// on first sign-in; nobody else can become a trainer through the API.
 pub struct Trainer {
-    #[allow(dead_code)]
     pub account_id: Uuid,
 }
 

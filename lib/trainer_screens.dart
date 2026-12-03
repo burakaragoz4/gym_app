@@ -15,6 +15,25 @@ TextStyle? _screenTitleStyle(BuildContext context) =>
       letterSpacing: -0.7,
     );
 
+/// Home headlines; one is picked per app launch so it stays put while used.
+const _homeTaglines = [
+  'Bugün kontrol sende.',
+  'Bugün kimi güçlendiriyoruz?',
+  'Her tekrar bir adım.',
+  'Disiplin, motivasyonu yener.',
+  'Küçük adımlar, büyük sonuçlar.',
+  'Bugün de fark yarat.',
+  'Üyelerin seni bekliyor.',
+  'Güçlü bir gün olsun.',
+  'Hedefler planla başlar.',
+  'Bugün rekor günü olabilir.',
+  'Ter bugün, gurur yarın.',
+  'Planla, uygula, geliş.',
+];
+
+final String _homeTagline =
+    _homeTaglines[math.Random().nextInt(_homeTaglines.length)];
+
 class _HomeScreen extends StatelessWidget {
   const _HomeScreen({
     required this.studio,
@@ -81,7 +100,9 @@ class _HomeScreen extends StatelessWidget {
         ),
         const SizedBox(height: 28),
         Text(
-          '$greeting 👋',
+          studio.trainerFirstName == null
+              ? '$greeting 👋'
+              : '$greeting ${studio.trainerFirstName} 👋',
           style: TextStyle(
             color: _muted,
             fontSize: 15,
@@ -89,7 +110,7 @@ class _HomeScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 5),
-        Text('Bugün kontrol sende.', style: _screenTitleStyle(context)),
+        Text(_homeTagline, style: _screenTitleStyle(context)),
         const SizedBox(height: 5),
         Text(_longDate(now), style: TextStyle(color: _muted, fontSize: 13)),
         const SizedBox(height: 22),
@@ -653,12 +674,14 @@ class _ProfileScreen extends StatelessWidget {
     required this.studio,
     required this.onEditHours,
     required this.onEditDurations,
+    required this.onEditName,
     this.account,
   });
 
   final _Studio studio;
   final VoidCallback onEditHours;
   final VoidCallback onEditDurations;
+  final VoidCallback onEditName;
   final SignedInAccount? account;
 
   Future<void> _editBrandColor(BuildContext context) async {
@@ -726,14 +749,16 @@ class _ProfileScreen extends StatelessWidget {
           ),
           child: Row(
             children: [
-              _Avatar(name: 'Antrenör', size: 54, color: _lime),
+              _Avatar(name: studio.trainerName, size: 54, color: _lime),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Antrenör hesabı',
+                      studio.trainerFirstName == null
+                          ? 'Adını ekle'
+                          : studio.trainerName,
                       style: TextStyle(
                         color: _ink,
                         fontSize: 16,
@@ -749,6 +774,11 @@ class _ProfileScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+              IconButton(
+                onPressed: onEditName,
+                tooltip: 'Adını düzenle',
+                icon: Icon(Icons.edit_outlined, color: _muted),
               ),
             ],
           ),
