@@ -68,6 +68,14 @@ spec:
           securityContext:
             runAsUser: 70
             runAsGroup: 70
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            # The host's containerd AppArmor profile blocks signals between
+            # Postgres processes (checkpoint requests, latch wake-ups and
+            # clean shutdown), so this container runs without it.
+            appArmorProfile:
+              type: Unconfined
           ports:
             - name: postgres
               containerPort: 5432
