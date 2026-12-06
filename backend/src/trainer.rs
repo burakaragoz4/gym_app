@@ -14,17 +14,25 @@ pub struct TrainerName {
     display_name: String,
 }
 
-/// The studio's trainer, for any signed-in account.
+/// A trainer gets their own name (for greetings); a member gets the
+/// studio's trainer, the first one, who is the one they work with.
 pub async fn get(
-    _: AnyAccount,
+    account: AnyAccount,
     State(state): State<AppState>,
 ) -> Result<Json<TrainerName>, AppError> {
-    let display_name: Option<String> = sqlx::query_scalar(
-        "SELECT display_name FROM accounts WHERE role = 'trainer' AND is_active \
-         ORDER BY created_at LIMIT 1",
-    )
-    .fetch_optional(&state.db)
-    .await?;
+    let display_name: Option<String> = if account.role == "trainer" {
+        sqlx::query_scalar("SELECT display_name FROM accounts WHERE id = $1")
+            .bind(account.id)
+            .fetch_optional(&state.db)
+            .await?
+    } else {
+        sqlx::query_scalar(
+            "SELECT display_name FROM accounts WHERE role = 'trainer' AND is_active \
+             ORDER BY created_at LIMIT 1",
+        )
+        .fetch_optional(&state.db)
+        .await?
+    };
     Ok(Json(TrainerName {
         display_name: display_name.unwrap_or_else(|| "Antrenör".to_owned()),
     }))

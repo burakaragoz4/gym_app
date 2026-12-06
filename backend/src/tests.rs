@@ -2014,3 +2014,31 @@ async fn workout_days_can_be_renamed(db: PgPool) {
     let (_, detail) = call(&app, Method::GET, &format!("/v1/members/{member}"), None).await;
     assert_eq!(detail["workout_days"][0]["title"], "Göğüs ve sırt");
 }
+
+#[sqlx::test]
+async fn each_trainer_sees_their_own_name_and_members_the_first_trainer(db: PgPool) {
+    let app = test_app(db.clone());
+    let _ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        "/v1/trainer",
+        Some(json!({ "display_name": "Ahmet Yücel" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    // A second trainer added by hand, as on the server.
+    sqlx::query(
+        "INSERT INTO accounts (firebase_uid, email, role, display_name) \
+         VALUES ('user-burak-uid', 'second@example.com', 'trainer', 'Burak Karagöz')",
+    )
+    .execute(&db)
+    .await
+    .expect("insert");
+    let (_, own) = call(&app, Method::GET, "/v1/trainer", None).await;
+    assert_eq!(own["display_name"], "Ahmet Yücel");
+    let (_, second) = send(&app, Method::GET, "/v1/trainer", None, Some("user-burak")).await;
+    assert_eq!(second["display_name"], "Burak Karagöz");
+    let (_, member) = send(&app, Method::GET, "/v1/trainer", None, Some("user-ayse")).await;
+    assert_eq!(member["display_name"], "Ahmet Yücel");
+}
