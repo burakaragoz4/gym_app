@@ -1032,6 +1032,33 @@ class _Studio extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Fetches every week the month calendar of [day] shows.
+  Future<void> ensureMonthLoaded(DateTime day) async {
+    final first = _mondayOf(DateTime(day.year, day.month));
+    final last = DateTime(day.year, day.month + 1, 0);
+    var changed = false;
+    for (
+      var monday = first;
+      !monday.isAfter(last);
+      monday = _addDays(monday, 7)
+    ) {
+      if (_loadedWeeks.contains(monday)) continue;
+      await _loadWeeks(monday, 1);
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
+  /// Lessons in the calendar month of [day].
+  int lessonCountInMonth(DateTime day) {
+    var count = 0;
+    final days = DateTime(day.year, day.month + 1, 0).day;
+    for (var date = 1; date <= days; date++) {
+      count += appointmentsOn(DateTime(day.year, day.month, date)).length;
+    }
+    return count;
+  }
+
   /// Working hours of [day], or null on a day off.
   _Hours? hoursOn(DateTime day) => workingHours[day.weekday];
 
@@ -1561,6 +1588,9 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
 
   void _newTagline() => _taglineSeed = math.Random().nextInt(1 << 30);
   DateTime _selectedDay = _dateOnly(DateTime.now());
+
+  /// The program tab shows a month calendar instead of a week strip.
+  bool _monthView = false;
   String _memberFilter = _filterAll;
 
   @override
@@ -1649,6 +1679,8 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
               studio: _studio,
               selectedDay: _selectedDay,
               onSelectDay: _selectDay,
+              monthView: _monthView,
+              onMonthView: _setMonthView,
               onAddAppointment: () => _addAppointment(day: _selectedDay),
               onDeleteAppointment: _deleteAppointment,
               onAddAgenda: () =>
@@ -1718,7 +1750,17 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
     setState(() {
       _selectedDay = _dateOnly(day);
     });
-    _guard(context, () => _studio.ensureWeekLoaded(day));
+    _guard(
+      context,
+      () => _monthView
+          ? _studio.ensureMonthLoaded(day)
+          : _studio.ensureWeekLoaded(day),
+    );
+  }
+
+  void _setMonthView(bool month) {
+    setState(() => _monthView = month);
+    _selectDay(_selectedDay);
   }
 
   void _openToday() {

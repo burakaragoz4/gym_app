@@ -220,6 +220,47 @@ void main() {
     expect(find.textContaining('Son ·'), findsOneWidget);
   });
 
+  testWidgets('program tab switches to a month calendar', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.calendar_month_outlined));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ay'));
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    const months = [
+      'Ocak',
+      'Şubat',
+      'Mart',
+      'Nisan',
+      'Mayıs',
+      'Haziran',
+      'Temmuz',
+      'Ağustos',
+      'Eylül',
+      'Ekim',
+      'Kasım',
+      'Aralık',
+    ];
+    expect(find.text('${months[now.month - 1]} ${now.year}'), findsOneWidget);
+    expect(find.textContaining('Bu ay'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Sonraki ay'));
+    await tester.pumpAndSettle();
+    final next = DateTime(now.year, now.month + 1);
+    expect(find.text('${months[next.month - 1]} ${next.year}'), findsOneWidget);
+
+    await tester.tap(find.text('Hafta'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Sonraki hafta'), findsOneWidget);
+  });
+
   testWidgets('a plank is added as a timed exercise', (
     WidgetTester tester,
   ) async {

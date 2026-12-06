@@ -348,7 +348,13 @@ class _ScheduleScreen extends StatelessWidget {
     required this.onEditAgenda,
     required this.onToggleAgenda,
     required this.onDeleteAgenda,
+    this.monthView = false,
+    this.onMonthView,
   });
+
+  /// Shows the whole month as a calendar instead of one week.
+  final bool monthView;
+  final ValueChanged<bool>? onMonthView;
 
   final _Studio studio;
   final DateTime selectedDay;
@@ -371,6 +377,24 @@ class _ScheduleScreen extends StatelessWidget {
         : '${_shortDate(monday)} – ${_shortDate(sunday)}';
     final appointments = studio.appointmentsOn(selectedDay);
     final weekCount = studio.lessonCountInWeek(selectedDay);
+    final monthCount = studio.lessonCountInMonth(selectedDay);
+    final monthLabel =
+        '${_monthNames[selectedDay.month - 1]} ${selectedDay.year}';
+
+    /// The same day in the month [delta] months away, kept inside it.
+    DateTime shiftMonth(int delta) {
+      final lastDay = DateTime(
+        selectedDay.year,
+        selectedDay.month + delta + 1,
+        0,
+      ).day;
+      return DateTime(
+        selectedDay.year,
+        selectedDay.month + delta,
+        math.min(selectedDay.day, lastDay),
+      );
+    }
+
     final agenda = studio.agendaOn(selectedDay);
     final hours = studio.hoursOn(selectedDay);
     final hoursSet = studio.workingHours.isNotEmpty;
@@ -391,20 +415,42 @@ class _ScheduleScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 28),
-        Text('Haftalık program', style: _screenTitleStyle(context)),
+        Row(
+          children: [
+            Expanded(child: Text('Program', style: _screenTitleStyle(context))),
+            if (onMonthView case final onMonthView?)
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Hafta')),
+                  ButtonSegment(value: true, label: Text('Ay')),
+                ],
+                selected: {monthView},
+                onSelectionChanged: (value) => onMonthView(value.single),
+                showSelectedIcon: false,
+                style: SegmentedButton.styleFrom(
+                  selectedBackgroundColor: _ink,
+                  selectedForegroundColor: _onInk,
+                  foregroundColor: _ink,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+          ],
+        ),
         const SizedBox(height: 14),
         Row(
           children: [
             _WeekArrow(
               icon: Icons.chevron_left_rounded,
-              tooltip: 'Önceki hafta',
-              onTap: () => onSelectDay(_addDays(selectedDay, -7)),
+              tooltip: monthView ? 'Önceki ay' : 'Önceki hafta',
+              onTap: () => onSelectDay(
+                monthView ? shiftMonth(-1) : _addDays(selectedDay, -7),
+              ),
             ),
             Expanded(
               child: Column(
                 children: [
                   Text(
-                    weekLabel,
+                    monthView ? monthLabel : weekLabel,
                     style: TextStyle(
                       color: _ink,
                       fontSize: 15,
@@ -413,7 +459,11 @@ class _ScheduleScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    weekCount == 0
+                    monthView
+                        ? (monthCount == 0
+                              ? 'Bu ay ders yok'
+                              : 'Bu ay $monthCount ders')
+                        : weekCount == 0
                         ? 'Bu hafta ders yok'
                         : 'Bu hafta $weekCount ders',
                     style: TextStyle(color: _muted, fontSize: 12),
@@ -423,30 +473,40 @@ class _ScheduleScreen extends StatelessWidget {
             ),
             _WeekArrow(
               icon: Icons.chevron_right_rounded,
-              tooltip: 'Sonraki hafta',
-              onTap: () => onSelectDay(_addDays(selectedDay, 7)),
+              tooltip: monthView ? 'Sonraki ay' : 'Sonraki hafta',
+              onTap: () => onSelectDay(
+                monthView ? shiftMonth(1) : _addDays(selectedDay, 7),
+              ),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            for (final day in week)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: _DayChip(
-                    date: day,
-                    selected: day == selectedDay,
-                    isToday: day == today,
-                    hasLessons: studio.appointmentsOn(day).isNotEmpty,
-                    dayOff: hoursSet && studio.hoursOn(day) == null,
-                    onTap: () => onSelectDay(day),
+        if (monthView)
+          _MonthGrid(
+            studio: studio,
+            selectedDay: selectedDay,
+            today: today,
+            onSelectDay: onSelectDay,
+          )
+        else
+          Row(
+            children: [
+              for (final day in week)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: _DayChip(
+                      date: day,
+                      selected: day == selectedDay,
+                      isToday: day == today,
+                      hasLessons: studio.appointmentsOn(day).isNotEmpty,
+                      dayOff: hoursSet && studio.hoursOn(day) == null,
+                      onTap: () => onSelectDay(day),
+                    ),
                   ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
         const SizedBox(height: 22),
         Row(
           children: [
@@ -2802,6 +2862,178 @@ class _RequestsBanner extends StatelessWidget {
           style: TextStyle(color: _muted, fontSize: 12),
         ),
         trailing: Icon(Icons.chevron_right_rounded, color: _muted),
+      ),
+    );
+  }
+}
+
+/// The month of [selectedDay] as a Monday-first calendar; every day shows
+/// how many lessons it has.
+class _MonthGrid extends StatelessWidget {
+  const _MonthGrid({
+    required this.studio,
+    required this.selectedDay,
+    required this.today,
+    required this.onSelectDay,
+  });
+
+  final _Studio studio;
+  final DateTime selectedDay;
+  final DateTime today;
+  final ValueChanged<DateTime> onSelectDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = DateTime(selectedDay.year, selectedDay.month);
+    final days = DateTime(selectedDay.year, selectedDay.month + 1, 0).day;
+    final leading = first.weekday - 1;
+    final cells = ((leading + days) / 7).ceil() * 7;
+    final hoursSet = studio.workingHours.isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              for (final name in _weekdayShort)
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      name,
+                      style: TextStyle(
+                        color: _muted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (var row = 0; row < cells ~/ 7; row++)
+            Row(
+              children: [
+                for (var column = 0; column < 7; column++)
+                  Expanded(
+                    child: switch (row * 7 + column - leading + 1) {
+                      final date when date < 1 || date > days => const SizedBox(
+                        height: 50,
+                      ),
+                      final date => _MonthDay(
+                        date: DateTime(first.year, first.month, date),
+                        lessons: studio
+                            .appointmentsOn(
+                              DateTime(first.year, first.month, date),
+                            )
+                            .length,
+                        selected:
+                            DateTime(first.year, first.month, date) ==
+                            selectedDay,
+                        isToday:
+                            DateTime(first.year, first.month, date) == today,
+                        dayOff:
+                            hoursSet &&
+                            studio.hoursOn(
+                                  DateTime(first.year, first.month, date),
+                                ) ==
+                                null,
+                        onTap: () => onSelectDay(
+                          DateTime(first.year, first.month, date),
+                        ),
+                      ),
+                    },
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MonthDay extends StatelessWidget {
+  const _MonthDay({
+    required this.date,
+    required this.lessons,
+    required this.selected,
+    required this.isToday,
+    required this.dayOff,
+    required this.onTap,
+  });
+
+  final DateTime date;
+  final int lessons;
+  final bool selected;
+  final bool isToday;
+  final bool dayOff;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(2),
+      child: Material(
+        color: selected ? _ink : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: isToday && !selected
+              ? BorderSide(color: _ink, width: 1.4)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 46,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${date.day}',
+                  semanticsLabel:
+                      '${_longDate(date)}, ${lessons == 0 ? 'ders yok' : '$lessons ders'}',
+                  style: TextStyle(
+                    color: selected
+                        ? _accentOnInk
+                        : dayOff
+                        ? _muted
+                        : _ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                if (lessons == 0)
+                  const SizedBox(height: 14)
+                else
+                  Container(
+                    height: 14,
+                    constraints: const BoxConstraints(minWidth: 14),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: selected ? _accentOnInk : _success,
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '$lessons',
+                      style: TextStyle(
+                        color: selected ? _ink : Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
