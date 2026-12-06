@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'api.dart';
 
 /// [GymApi] that keeps sample data in memory. Used by widget tests and when
@@ -701,6 +702,43 @@ class InMemoryGymApi implements GymApi, MemberApi {
       _trainerName = name.trim().split(RegExp(r'\s+')).join(' ');
 
   final List<ApiLessonRequest> _requests = [];
+
+  final Map<String, ({String memberId, ApiPhoto photo, Uint8List jpeg})>
+  _photoStore = {};
+
+  @override
+  Future<List<ApiPhoto>> memberPhotos(String memberId) async => [
+    for (final entry in _photoStore.values)
+      if (entry.memberId == memberId) entry.photo,
+  ]..sort((a, b) => a.takenOn.compareTo(b.takenOn));
+
+  @override
+  Future<ApiPhoto> uploadPhoto(
+    String memberId, {
+    required Uint8List jpeg,
+    required DateTime takenOn,
+    required String pose,
+  }) async {
+    _member(memberId);
+    final photo = ApiPhoto(id: _id('p'), takenOn: takenOn, pose: pose);
+    _photoStore[photo.id] = (memberId: memberId, photo: photo, jpeg: jpeg);
+    return photo;
+  }
+
+  @override
+  Future<Uint8List> photoImage(String id) async =>
+      (_photoStore[id] ?? (throw _notFound)).jpeg;
+
+  @override
+  Future<void> deletePhoto(String id) async {
+    if (_photoStore.remove(id) == null) throw _notFound;
+  }
+
+  @override
+  Future<List<ApiPhoto>> myPhotos() => memberPhotos(_members.first.id);
+
+  @override
+  Future<Uint8List> myPhotoImage(String id) => photoImage(id);
 
   @override
   Future<List<ApiLessonRequest>> lessonRequests() async => [

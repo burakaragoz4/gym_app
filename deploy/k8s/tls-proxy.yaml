@@ -28,7 +28,7 @@ data:
         ssl_session_cache shared:tls:5m;
 
         server_tokens off;
-        client_max_body_size 1m;
+        client_max_body_size 10m;
         add_header Strict-Transport-Security "max-age=31536000" always;
 
         location / {

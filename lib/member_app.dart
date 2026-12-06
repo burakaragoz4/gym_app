@@ -250,7 +250,13 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
         header: _NotesCard(notes: member.nutritionNotes, onTap: _editNotes),
         children: [for (final day in member.diet) _DietDayCard(day: day)],
       ),
-      _MeasurementsTab(measurements: member.measurements),
+      _MeasurementsTab(
+        measurements: member.measurements,
+        photos: _ProgressPhotos(
+          load: widget.api.myPhotos,
+          image: widget.api.myPhotoImage,
+        ),
+      ),
       _MemberProfile(
         member: member,
         account: widget.account,

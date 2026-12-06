@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_app/api.dart';
@@ -54,6 +56,12 @@ class _FakeMemberApi implements MemberApi {
   }
 
   final cancelled = <String>[];
+
+  @override
+  Future<List<ApiPhoto>> myPhotos() async => [];
+
+  @override
+  Future<Uint8List> myPhotoImage(String id) async => Uint8List(0);
 
   @override
   Future<void> cancelMyLesson(String id) async => cancelled.add(id);
@@ -348,5 +356,27 @@ void main() {
 
     expect(api.cancelled, ['l1']);
     expect(find.text('Dersin iptal edildi.'), findsOneWidget);
+  });
+
+  testWidgets('member sees progress photos without adding them', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MemberApp(
+          api: _FakeMemberApi(),
+          account: SignedInAccount(email: 'musab@example.com', signOut: () {}),
+          initialTab: 3,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gelişim fotoğrafları'), findsOneWidget);
+    expect(find.text('+ Fotoğraf'), findsNothing);
+    expect(find.text('Henüz fotoğraf yok'), findsOneWidget);
   });
 }

@@ -1042,6 +1042,11 @@ class _MemberDetailScreen extends StatelessWidget {
         appBar: AppBar(
           title: const Text('Üye profili'),
           actions: [
+            IconButton(
+              onPressed: () => _edit(context, member),
+              tooltip: 'Bilgileri düzenle',
+              icon: const Icon(Icons.edit_outlined),
+            ),
             PopupMenuButton<void>(
               tooltip: 'Diğer işlemler',
               itemBuilder: (context) => [
@@ -1139,6 +1144,13 @@ class _MemberDetailScreen extends StatelessWidget {
                     onAddMeasurement: () => _addMeasurement(context, member),
                     onDeleteMeasurement: (measurement) =>
                         _deleteMeasurement(context, member, measurement),
+                    photos: _ProgressPhotos(
+                      key: ValueKey('photos-${member.id}'),
+                      load: () => studio.memberPhotos(member),
+                      image: studio.photoImage,
+                      upload: (draft) => studio.uploadPhoto(member, draft),
+                      delete: studio.deletePhoto,
+                    ),
                   ),
                 ],
               ),
@@ -1147,6 +1159,27 @@ class _MemberDetailScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _edit(BuildContext context, _Member member) async {
+    final draft = await _showFormSheet<_MemberDraft>(
+      context,
+      _AddMemberSheet(
+        existingNames: [
+          for (final other in studio.members)
+            if (other.id != member.id) other.name,
+        ],
+        initial: member,
+      ),
+    );
+    if (draft == null || !context.mounted) return;
+    final saved = await _guard(context, () async {
+      await studio.updateMemberInfo(member, draft);
+      return true;
+    });
+    if (saved == true && context.mounted) {
+      _showSnack(context, 'Üye bilgileri kaydedildi.');
+    }
   }
 
   Future<void> _addMeasurement(BuildContext context, _Member member) async {
@@ -1286,7 +1319,11 @@ class _MeasurementsTab extends StatelessWidget {
     required this.measurements,
     this.onAddMeasurement,
     this.onDeleteMeasurement,
+    this.photos,
   });
+
+  /// Progress photos shown above the measurement history.
+  final Widget? photos;
 
   /// Newest first.
   final List<_Measurement> measurements;
@@ -1334,6 +1371,7 @@ class _MeasurementsTab extends StatelessWidget {
                 'Bilgi amaçlıdır, tanı yerine geçmez.',
           ),
         ],
+        if (photos case final photos?) ...[const SizedBox(height: 20), photos],
         const SizedBox(height: 20),
         const _SectionHeader(title: 'Ölçüm geçmişi'),
         const SizedBox(height: 10),

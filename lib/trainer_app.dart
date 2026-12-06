@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:io' show Platform;
+import 'dart:typed_data';
 
 import 'package:app_links/app_links.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -16,6 +18,7 @@ import 'push_notifications.dart';
 part 'app_lock.dart';
 part 'design.dart';
 part 'member_app.dart';
+part 'progress_photos.dart';
 part 'trainer_auth.dart';
 part 'trainer_screens.dart';
 part 'trainer_sheets.dart';
@@ -1292,6 +1295,45 @@ class _Studio extends ChangeNotifier {
     notifyListeners();
     return member;
   }
+
+  /// Saves new name, phone and goal; the status stays.
+  Future<_Member> updateMemberInfo(_Member member, _MemberDraft draft) async {
+    final status = _statusLabels.entries
+        .firstWhere(
+          (entry) => entry.value == member.status,
+          orElse: () => const MapEntry('active', 'Aktif'),
+        )
+        .key;
+    final updated = _Member.fromApi(
+      await _api.updateMember(
+        member.id,
+        fullName: draft.name,
+        phone: draft.phone,
+        goal: draft.goal,
+        status: status,
+      ),
+      previous: member,
+    );
+    final index = members.indexWhere((item) => item.id == member.id);
+    if (index >= 0) members[index] = updated;
+    notifyListeners();
+    return updated;
+  }
+
+  Future<List<ApiPhoto>> memberPhotos(_Member member) =>
+      _api.memberPhotos(member.id);
+
+  Future<void> uploadPhoto(_Member member, _PhotoDraft draft) =>
+      _api.uploadPhoto(
+        member.id,
+        jpeg: draft.jpeg,
+        takenOn: draft.takenOn,
+        pose: draft.pose,
+      );
+
+  Future<Uint8List> photoImage(String id) => _api.photoImage(id);
+
+  Future<void> deletePhoto(ApiPhoto photo) => _api.deletePhoto(photo.id);
 
   /// Changes the status to `new`, `active` or `passive` and returns the
   /// updated member, which replaces [member] in [members].

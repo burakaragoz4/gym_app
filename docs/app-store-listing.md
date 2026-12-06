@@ -70,10 +70,11 @@ Tracking: **No** (the app does not track users). For every data type below choos
 | Health & Fitness | Fitness | Training plans and lessons |
 | User Content | Other User Content | Nutrition notes, lesson request notes |
 | Identifiers | Device ID | Push notification token |
+| User Content | Photos or Videos | Progress photos of the member, taken by the trainer (from 1.1) |
 
 Everything else (location, contacts, photos, browsing, purchases, usage data, diagnostics, advertising data): **not collected**.
 
-## App Review Information
+## ![alt text](image.png)
 
 - **Sign-in required:** Yes
 - **User name:** `appreview@tbctechstudio.com.tr`

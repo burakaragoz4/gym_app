@@ -41,8 +41,12 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Antrenörün, üyelerinin gelişim fotoğraflarını çekebilmesi için kamera kullanılır.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Uygulama kilidini Face ID ile açmak için kullanılır. Yüz verin telefondan çıkmaz.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Antrenörün, galeriden üye gelişim fotoğrafı seçebilmesi için fotoğraflarına erişilir.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

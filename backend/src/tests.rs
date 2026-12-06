@@ -1799,3 +1799,177 @@ async fn members_cancel_early_enough_and_trainers_hear_about_changes(db: PgPool)
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(titles().await.len(), 2);
 }
+
+/// Sends raw bytes and returns the status and the raw response body.
+async fn send_bytes(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    body: Vec<u8>,
+    token: &str,
+) -> (StatusCode, Vec<u8>) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "image/jpeg")
+        .body(Body::from(body))
+        .expect("request should be valid");
+    let response = app
+        .clone()
+        .oneshot(request)
+        .await
+        .expect("router should handle the request");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("response body should be readable");
+    (status, bytes.to_vec())
+}
+
+#[sqlx::test]
+async fn progress_photos_are_private_to_the_trainer_and_the_member(db: PgPool) {
+    let app = test_app(db);
+    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let _can = sign_up_member(&app, "Can Yılmaz", "user-can").await;
+    let jpeg = [vec![0xFF, 0xD8, 0xFF, 0xE0], vec![7; 2000]].concat();
+
+    let upload =
+        |pose: &str, day: &str| format!("/v1/members/{ayse}/photos?taken_on={day}&pose={pose}");
+    let (status, _) = send_bytes(
+        &app,
+        Method::POST,
+        &upload("front", "2026-11-01"),
+        b"not an image".to_vec(),
+        TOKEN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = send_bytes(
+        &app,
+        Method::POST,
+        &upload("top", "2026-11-01"),
+        jpeg.clone(),
+        TOKEN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = send_bytes(
+        &app,
+        Method::POST,
+        &upload("front", "2026-11-01"),
+        jpeg.clone(),
+        "user-ayse",
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let too_big = [vec![0xFF, 0xD8, 0xFF], vec![0; 9 * 1024 * 1024]].concat();
+    let (status, _) = send_bytes(
+        &app,
+        Method::POST,
+        &upload("front", "2026-11-01"),
+        too_big,
+        TOKEN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+
+    let (status, first) = send_bytes(
+        &app,
+        Method::POST,
+        &upload("front", "2026-11-01"),
+        jpeg.clone(),
+        TOKEN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let first: Value = serde_json::from_slice(&first).expect("json");
+    let (status, _) = send_bytes(
+        &app,
+        Method::POST,
+        &upload("front", "2026-12-01"),
+        jpeg.clone(),
+        TOKEN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (_, listed) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/members/{ayse}/photos"),
+        None,
+    )
+    .await;
+    assert_eq!(listed.as_array().map(Vec::len), Some(2));
+    assert_eq!(listed[0]["taken_on"], "2026-11-01");
+    assert_eq!(listed[0]["pose"], "front");
+
+    // The member sees their own photos; another member cannot.
+    let id = first["id"].as_str().expect("id");
+    let (_, mine) = send(&app, Method::GET, "/v1/me/photos", None, Some("user-ayse")).await;
+    assert_eq!(mine.as_array().map(Vec::len), Some(2));
+    let (status, bytes) = send_bytes(
+        &app,
+        Method::GET,
+        &format!("/v1/me/photos/{id}/image"),
+        vec![],
+        "user-ayse",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, jpeg);
+    let (status, _) = send_bytes(
+        &app,
+        Method::GET,
+        &format!("/v1/me/photos/{id}/image"),
+        vec![],
+        "user-can",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, others) = send(&app, Method::GET, "/v1/me/photos", None, Some("user-can")).await;
+    assert_eq!(others, json!([]));
+    let (status, _) = send_bytes(
+        &app,
+        Method::GET,
+        &format!("/v1/photos/{id}/image"),
+        vec![],
+        "user-can",
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, bytes) = send_bytes(
+        &app,
+        Method::GET,
+        &format!("/v1/photos/{id}/image"),
+        vec![],
+        TOKEN,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes.len(), jpeg.len());
+
+    // Only the trainer deletes; deleting the account removes the rest.
+    let (status, _) = send(
+        &app,
+        Method::DELETE,
+        &format!("/v1/photos/{id}"),
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call(&app, Method::DELETE, &format!("/v1/photos/{id}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = send(&app, Method::DELETE, "/v1/me", None, Some("user-ayse")).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, left) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/members/{ayse}/photos"),
+        None,
+    )
+    .await;
+    assert_eq!(left, json!([]));
+}

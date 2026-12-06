@@ -7,6 +7,7 @@ mod invites;
 mod lessons;
 mod me;
 mod members;
+mod photos;
 mod push;
 mod requests;
 mod schedule;
@@ -114,6 +115,22 @@ fn app(state: AppState) -> Router {
             post(requests::reject),
         )
         .route("/v1/trainer", get(trainer::get).put(trainer::put))
+        .route(
+            "/v1/members/{member_id}/photos",
+            get(photos::list_for_member).post(photos::upload).layer(
+                axum::extract::DefaultBodyLimit::max(photos::MAX_BYTES + 1024),
+            ),
+        )
+        .route("/v1/photos/{photo_id}", delete(photos::delete))
+        .route(
+            "/v1/photos/{photo_id}/image",
+            get(photos::image_for_trainer),
+        )
+        .route("/v1/me/photos", get(photos::list_mine))
+        .route(
+            "/v1/me/photos/{photo_id}/image",
+            get(photos::image_for_member),
+        )
         .route(
             "/v1/me/notification-preferences",
             get(push::get_preferences).put(push::put_preferences),

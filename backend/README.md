@@ -76,6 +76,8 @@ Lesson requests (a `lessons` row with status `requested`; calendars show approve
 | `POST /v1/lesson-requests/{id}/approve` | trainer | Put it in the calendar (`409 lesson_time_conflict` if taken) |
 | `POST /v1/lesson-requests/{id}/reject` | trainer | Decline |
 
+Progress photos (JPEG, at most 8 MB; stored in the database): `GET/POST /v1/members/{id}/photos?taken_on=&pose=front|side|back` (trainer; the POST body is the image), `GET /v1/photos/{id}/image` and `DELETE /v1/photos/{id}` (trainer), `GET /v1/me/photos` and `GET /v1/me/photos/{id}/image` (the member, own photos only).
+
 Notification preferences: `GET/PUT /v1/me/notification-preferences` `{lesson_updates, reminders, reminder_minutes (60|120|1440), lesson_requests}` for any account; members default to reminders two hours ahead, trainers to no reminders. `GET /v1/trainer` (any account) and `PUT /v1/trainer` (trainer) read and set the trainer's display name.
 
 Push notifications: `POST /v1/devices` `{token, platform}` registers a phone for the caller, `DELETE /v1/devices` `{token}` removes it. New, cancelled, requested and answered lessons plus a reminder two hours before a lesson are queued in `notifications` and sent through FCM by a background task.

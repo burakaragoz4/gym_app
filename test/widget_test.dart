@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -175,6 +177,47 @@ void main() {
 
     expect(find.text('Lat pulldown'), findsOneWidget);
     expect(find.text('4 set × 10 tekrar · 60 sn dinlenme'), findsOneWidget);
+  });
+
+  testWidgets('trainer edits a member and compares progress photos', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = InMemoryGymApi();
+    final elif = (await api.members()).firstWhere(
+      (member) => member.fullName == 'Elif Şahin',
+    );
+    final jpeg = File('test/fixtures/tiny.jpg').readAsBytesSync();
+    for (final day in [DateTime(2026, 9, 1), DateTime(2026, 12, 1)]) {
+      await api.uploadPhoto(elif.id, jpeg: jpeg, takenOn: day, pose: 'front');
+    }
+    await tester.pumpWidget(GymApp(api: api));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elif Şahin'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Bilgileri düzenle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Elif Şahin Kaya');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Elif Şahin Kaya'), findsOneWidget);
+    expect((await api.member(elif.id)).fullName, 'Elif Şahin Kaya');
+
+    await tester.tap(find.text('Ölçümler'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(find.text('Gelişim fotoğrafları'), findsOneWidget);
+    expect(find.text('+ Fotoğraf'), findsOneWidget);
+    expect(find.text('91 gün arayla'), findsOneWidget);
+    expect(find.textContaining('İlk ·'), findsOneWidget);
+    expect(find.textContaining('Son ·'), findsOneWidget);
   });
 
   testWidgets('a plank is added as a timed exercise', (

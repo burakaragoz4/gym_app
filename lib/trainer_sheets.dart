@@ -336,9 +336,12 @@ class _AppointmentDetailsSheet extends StatelessWidget {
 }
 
 class _AddMemberSheet extends StatefulWidget {
-  const _AddMemberSheet({required this.existingNames});
+  const _AddMemberSheet({required this.existingNames, this.initial});
 
   final List<String> existingNames;
+
+  /// Editing this member instead of adding one.
+  final _Member? initial;
 
   @override
   State<_AddMemberSheet> createState() => _AddMemberSheetState();
@@ -842,9 +845,16 @@ class _FormSheet extends StatelessWidget {
 
 class _AddMemberSheetState extends State<_AddMemberSheet> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _phoneController = TextEditingController();
-  String? _goal;
+  late final _nameController = TextEditingController(
+    text: widget.initial?.name,
+  );
+  late final _phoneController = TextEditingController(
+    text: widget.initial?.phone,
+  );
+  late String? _goal = switch (widget.initial?.plan) {
+    null || _noPlan => null,
+    final plan => plan,
+  };
 
   @override
   void dispose() {
@@ -878,13 +888,13 @@ class _AddMemberSheetState extends State<_AddMemberSheet> {
     return Form(
       key: _formKey,
       child: _FormSheet(
-        title: 'Yeni üye',
-        submitLabel: 'Üyeyi ekle',
+        title: widget.initial == null ? 'Yeni üye' : 'Üyeyi düzenle',
+        submitLabel: widget.initial == null ? 'Üyeyi ekle' : 'Kaydet',
         onSubmit: _submit,
         children: [
           TextFormField(
             controller: _nameController,
-            autofocus: true,
+            autofocus: widget.initial == null,
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(

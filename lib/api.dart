@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -322,6 +323,23 @@ class ApiLesson {
   final String? workoutDayTitle;
 }
 
+/// A progress photo of a member; the image itself is fetched separately.
+class ApiPhoto {
+  const ApiPhoto({required this.id, required this.takenOn, required this.pose});
+
+  factory ApiPhoto.fromJson(Map<String, dynamic> json) => ApiPhoto(
+    id: json['id'] as String,
+    takenOn: DateTime.parse(json['taken_on'] as String),
+    pose: json['pose'] as String,
+  );
+
+  final String id;
+  final DateTime takenOn;
+
+  /// `front`, `side` or `back`.
+  final String pose;
+}
+
 /// Which notifications an account wants.
 class ApiNotificationPrefs {
   const ApiNotificationPrefs({
@@ -557,6 +575,21 @@ abstract class GymApi {
   /// Saves and returns the cleaned-up name.
   Future<String> setTrainerName(String name);
 
+  /// The member's progress photos, oldest first.
+  Future<List<ApiPhoto>> memberPhotos(String memberId);
+
+  /// Stores a JPEG; [pose] is `front`, `side` or `back`.
+  Future<ApiPhoto> uploadPhoto(
+    String memberId, {
+    required Uint8List jpeg,
+    required DateTime takenOn,
+    required String pose,
+  });
+
+  Future<Uint8List> photoImage(String id);
+
+  Future<void> deletePhoto(String id);
+
   /// Member requests waiting for an answer, soonest first.
   Future<List<ApiLessonRequest>> lessonRequests();
 
@@ -609,6 +642,11 @@ abstract class MemberApi {
 
   /// Takes back a request that has not been answered yet.
   Future<void> withdrawLessonRequest(String id);
+
+  /// The caller's own progress photos, oldest first.
+  Future<List<ApiPhoto>> myPhotos();
+
+  Future<Uint8List> myPhotoImage(String id);
 
   /// Cancels one of the caller's lessons; throws `too_late_to_cancel`
   /// within [memberCancelNotice] of the start.
@@ -715,18 +753,37 @@ class HttpGymApi implements GymApi, MemberApi {
     'account_exists': 'Bu giriş zaten bir hesaba bağlı.',
   };
 
+  /// [jpeg] is sent as the raw body; with [raw] the response bytes are
+  /// returned instead of decoded JSON.
   Future<dynamic> _send(
     String method,
     String path, {
     Map<String, String>? query,
     Object? body,
+    Uint8List? jpeg,
+    bool raw = false,
   }) async {
     try {
-      return await _sendOnce(method, path, query: query, body: body);
+      return await _sendOnce(
+        method,
+        path,
+        query: query,
+        body: body,
+        jpeg: jpeg,
+        raw: raw,
+      );
     } on ApiException catch (error) {
       // An expired token is renewed once; any other failure is final.
       if (error.code != 'unauthorized') rethrow;
-      return _sendOnce(method, path, query: query, body: body, refresh: true);
+      return _sendOnce(
+        method,
+        path,
+        query: query,
+        body: body,
+        jpeg: jpeg,
+        raw: raw,
+        refresh: true,
+      );
     }
   }
 
@@ -735,6 +792,8 @@ class HttpGymApi implements GymApi, MemberApi {
     String path, {
     Map<String, String>? query,
     Object? body,
+    Uint8List? jpeg,
+    bool raw = false,
     bool refresh = false,
   }) async {
     final String token;
@@ -756,10 +815,16 @@ class HttpGymApi implements GymApi, MemberApi {
         request
           ..headers['Content-Type'] = 'application/json'
           ..body = jsonEncode(body);
+      } else if (jpeg != null) {
+        request
+          ..headers['Content-Type'] = 'image/jpeg'
+          ..bodyBytes = jpeg;
       }
+      // Photos take longer than other calls on a slow connection.
+      final timeout = jpeg != null || raw ? _timeout * 4 : _timeout;
       response = await http.Response.fromStream(
-        await _client.send(request).timeout(_timeout),
-      ).timeout(_timeout);
+        await _client.send(request).timeout(timeout),
+      ).timeout(timeout);
     } on Exception {
       throw const ApiException(
         'network',
@@ -781,6 +846,7 @@ class HttpGymApi implements GymApi, MemberApi {
         _messages[code] ?? 'Sunucu hatası (${response.statusCode}).',
       );
     }
+    if (raw) return response.bodyBytes;
     try {
       return text.isEmpty ? null : jsonDecode(text);
     } on FormatException {
@@ -1229,6 +1295,46 @@ class HttpGymApi implements GymApi, MemberApi {
     await _send('PUT', '/v1/me/notification-preferences', body: prefs.toJson())
         as Map<String, dynamic>,
   );
+
+  List<ApiPhoto> _photos(dynamic json) => [
+    for (final item in json as List<dynamic>)
+      ApiPhoto.fromJson(item as Map<String, dynamic>),
+  ];
+
+  @override
+  Future<List<ApiPhoto>> memberPhotos(String memberId) async =>
+      _photos(await _send('GET', '/v1/members/$memberId/photos'));
+
+  @override
+  Future<ApiPhoto> uploadPhoto(
+    String memberId, {
+    required Uint8List jpeg,
+    required DateTime takenOn,
+    required String pose,
+  }) async => ApiPhoto.fromJson(
+    await _send(
+          'POST',
+          '/v1/members/$memberId/photos',
+          query: {'taken_on': _date(takenOn), 'pose': pose},
+          jpeg: jpeg,
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<Uint8List> photoImage(String id) async =>
+      await _send('GET', '/v1/photos/$id/image', raw: true) as Uint8List;
+
+  @override
+  Future<void> deletePhoto(String id) => _send('DELETE', '/v1/photos/$id');
+
+  @override
+  Future<List<ApiPhoto>> myPhotos() async =>
+      _photos(await _send('GET', '/v1/me/photos'));
+
+  @override
+  Future<Uint8List> myPhotoImage(String id) async =>
+      await _send('GET', '/v1/me/photos/$id/image', raw: true) as Uint8List;
 
   List<ApiLessonRequest> _requests(dynamic json) => [
     for (final item in json as List<dynamic>)
