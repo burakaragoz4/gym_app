@@ -1973,3 +1973,44 @@ async fn progress_photos_are_private_to_the_trainer_and_the_member(db: PgPool) {
     .await;
     assert_eq!(left, json!([]));
 }
+
+#[sqlx::test]
+async fn workout_days_can_be_renamed(db: PgPool) {
+    let app = test_app(db);
+    let member = create_member(&app, "Ayşe Demir").await;
+    let (_, day) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{member}/workout-days"),
+        Some(json!({ "title": "Üst vücut" })),
+    )
+    .await;
+    let id = day["id"].as_str().expect("id");
+    let (status, renamed) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/workout-days/{id}"),
+        Some(json!({ "title": "  Göğüs ve sırt " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(renamed["title"], "Göğüs ve sırt");
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/workout-days/{id}"),
+        Some(json!({ "title": " " })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/workout-days/{}", uuid::Uuid::new_v4()),
+        Some(json!({ "title": "X" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, detail) = call(&app, Method::GET, &format!("/v1/members/{member}"), None).await;
+    assert_eq!(detail["workout_days"][0]["title"], "Göğüs ve sırt");
+}

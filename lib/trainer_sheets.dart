@@ -1216,8 +1216,13 @@ class _WorkoutDaySheet extends StatefulWidget {
     this.subtitle = 'Günü adlandır, ardından hareketlerini ekle.',
     this.hint = 'Örn. Pazartesi · Üst vücut',
     this.suggestions = _workoutDaySuggestions,
+    this.initial,
+    this.submitLabel = 'Günü ekle',
   });
 
+  /// The current name when renaming.
+  final String? initial;
+  final String submitLabel;
   final List<String> existingTitles;
   final String title;
   final String subtitle;
@@ -1230,7 +1235,7 @@ class _WorkoutDaySheet extends StatefulWidget {
 
 class _WorkoutDaySheetState extends State<_WorkoutDaySheet> {
   final _formKey = GlobalKey<FormState>();
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initial);
 
   @override
   void dispose() {
@@ -1250,7 +1255,7 @@ class _WorkoutDaySheetState extends State<_WorkoutDaySheet> {
       child: _FormSheet(
         title: widget.title,
         subtitle: widget.subtitle,
-        submitLabel: 'Günü ekle',
+        submitLabel: widget.submitLabel,
         onSubmit: _submit,
         children: [
           TextFormField(

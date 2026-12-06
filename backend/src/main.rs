@@ -83,7 +83,10 @@ fn app(state: AppState) -> Router {
             "/v1/diet-meals/{meal_id}",
             put(diet::update_meal).delete(diet::delete_meal),
         )
-        .route("/v1/workout-days/{day_id}", delete(workouts::delete_day))
+        .route(
+            "/v1/workout-days/{day_id}",
+            put(workouts::rename_day).delete(workouts::delete_day),
+        )
         .route(
             "/v1/workout-days/{day_id}/exercises",
             post(workouts::add_exercise),

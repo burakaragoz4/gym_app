@@ -426,6 +426,21 @@ class InMemoryGymApi implements GymApi, MemberApi {
   }
 
   @override
+  Future<String> renameWorkoutDay(String id, String title) async {
+    final day = _day(id);
+    for (final member in _members) {
+      final index = member.workoutDays.indexOf(day);
+      if (index < 0) continue;
+      member.workoutDays[index] = ApiWorkoutDay(
+        id: day.id,
+        title: title.trim(),
+        exercises: day.exercises,
+      );
+    }
+    return title.trim();
+  }
+
+  @override
   Future<void> deleteWorkoutDay(String id) async {
     final day = _day(id);
     for (final member in _members) {

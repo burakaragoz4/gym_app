@@ -460,6 +460,9 @@ abstract class GymApi {
 
   Future<void> deleteWorkoutDay(String id);
 
+  /// Returns the saved (trimmed) title.
+  Future<String> renameWorkoutDay(String id, String title);
+
   Future<ApiExercise> addExercise(
     String dayId, {
     required String name,
@@ -917,6 +920,12 @@ class HttpGymApi implements GymApi, MemberApi {
             )
             as Map<String, dynamic>,
       );
+
+  @override
+  Future<String> renameWorkoutDay(String id, String title) async =>
+      ((await _send('PUT', '/v1/workout-days/$id', body: {'title': title}))
+              as Map<String, dynamic>)['title']
+          as String;
 
   @override
   Future<void> deleteWorkoutDay(String id) =>

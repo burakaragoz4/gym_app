@@ -2112,6 +2112,24 @@ class _WorkoutTab extends StatelessWidget {
     );
   }
 
+  Future<void> _renameDay(BuildContext context, _WorkoutDay day) async {
+    final title = await _showFormSheet<String>(
+      context,
+      _WorkoutDaySheet(
+        existingTitles: [
+          for (final other in member.workout)
+            if (other.id != day.id) other.title,
+        ],
+        initial: day.title,
+        title: 'Günün adını değiştir',
+        subtitle: 'Hareketler olduğu gibi kalır.',
+        submitLabel: 'Kaydet',
+      ),
+    );
+    if (title == null || title == day.title || !context.mounted) return;
+    await _guard(context, () => studio.renameWorkoutDay(day, title));
+  }
+
   /// Asks first: a removed day cannot be restored with its exercises.
   Future<void> _removeDay(BuildContext context, _WorkoutDay day) async {
     final confirmed = await showDialog<bool>(
@@ -2184,6 +2202,7 @@ class _WorkoutTab extends StatelessWidget {
               onEditExercise: (item) => _editExercise(context, day, item),
               onRemoveExercise: (item) => _removeExercise(context, day, item),
               onRemoveDay: () => _removeDay(context, day),
+              onRenameDay: () => _renameDay(context, day),
             ),
         FilledButton.icon(
           onPressed: () => _addDay(context),
@@ -2210,8 +2229,10 @@ class _WorkoutDayCard extends StatelessWidget {
     this.onEditExercise,
     this.onRemoveExercise,
     this.onRemoveDay,
+    this.onRenameDay,
   });
 
+  final VoidCallback? onRenameDay;
   final _WorkoutDay day;
   final VoidCallback? onAddExercise;
   final ValueChanged<_Exercise>? onEditExercise;
@@ -2272,12 +2293,25 @@ class _WorkoutDayCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (onRemoveDay != null)
-                    IconButton(
-                      onPressed: onRemoveDay,
-                      tooltip: 'Günü sil',
-                      icon: const Icon(Icons.delete_outline_rounded),
-                      color: _muted,
+                  if (onRemoveDay != null || onRenameDay != null)
+                    PopupMenuButton<void>(
+                      tooltip: 'Gün işlemleri',
+                      icon: Icon(Icons.more_horiz_rounded, color: _muted),
+                      itemBuilder: (context) => [
+                        if (onRenameDay case final rename?)
+                          PopupMenuItem(
+                            onTap: rename,
+                            child: const Text('Adını değiştir'),
+                          ),
+                        if (onRemoveDay case final remove?)
+                          PopupMenuItem(
+                            onTap: remove,
+                            child: Text(
+                              'Günü sil',
+                              style: TextStyle(color: _danger),
+                            ),
+                          ),
+                      ],
                     ),
                 ],
               ),
@@ -2312,6 +2346,13 @@ class _WorkoutDayCard extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (onEditExercise != null)
+                        IconButton(
+                          onPressed: () => onEditExercise!(exercise),
+                          tooltip: 'Hareketi düzenle',
+                          icon: const Icon(Icons.edit_outlined, size: 19),
+                          color: _muted,
+                        ),
                       if (onRemoveExercise != null)
                         IconButton(
                           onPressed: () => onRemoveExercise!(exercise),

@@ -700,7 +700,9 @@ class _WorkoutDay {
   }) : exercises = exercises ?? [];
 
   final String id;
-  final String title;
+
+  /// Changed in place when the day is renamed.
+  String title;
   final List<_Exercise> exercises;
 }
 
@@ -1417,6 +1419,11 @@ class _Studio extends ChangeNotifier {
     member.workout.add(day);
     notifyListeners();
     return day;
+  }
+
+  Future<void> renameWorkoutDay(_WorkoutDay day, String title) async {
+    day.title = await _api.renameWorkoutDay(day.id, title);
+    notifyListeners();
   }
 
   Future<void> removeWorkoutDay(_Member member, _WorkoutDay day) async {

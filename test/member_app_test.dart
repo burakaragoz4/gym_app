@@ -181,7 +181,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Göğüs press'), findsOneWidget);
     expect(find.text('Hareket ekle'), findsNothing);
-    expect(find.byTooltip('Günü sil'), findsNothing);
+    expect(find.byTooltip('Gün işlemleri'), findsNothing);
+    expect(find.byTooltip('Hareketi düzenle'), findsNothing);
 
     await tester.tap(
       find.descendant(

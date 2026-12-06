@@ -261,6 +261,39 @@ void main() {
     expect(find.byTooltip('Sonraki hafta'), findsOneWidget);
   });
 
+  testWidgets('trainer renames a training day and edits an exercise', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(GymApp(api: InMemoryGymApi()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ayşe Demir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Antrenman'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Gün işlemleri').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adını değiştir'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'Göğüs ve omuz');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Göğüs ve omuz'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Hareketi düzenle').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Hareketi düzenle'), findsOneWidget);
+    await tester.tap(find.byTooltip('Set artır'));
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('4 set ×'), findsOneWidget);
+  });
+
   testWidgets('a plank is added as a timed exercise', (
     WidgetTester tester,
   ) async {

@@ -150,6 +150,31 @@ pub async fn add_day(
     ))
 }
 
+#[derive(Serialize)]
+pub struct DayTitle {
+    id: Uuid,
+    title: String,
+}
+
+/// Renames a training day; its exercises stay.
+pub async fn rename_day(
+    _: Trainer,
+    State(state): State<AppState>,
+    Path(day_id): Path<Uuid>,
+    Json(input): Json<DayInput>,
+) -> Result<Json<DayTitle>, AppError> {
+    let title = clean_name(&input.title, "title")?;
+    let (id, title) = sqlx::query_as::<_, (Uuid, String)>(
+        "UPDATE workout_days SET title = $2 WHERE id = $1 RETURNING id, title",
+    )
+    .bind(day_id)
+    .bind(title)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError::NotFound)?;
+    Ok(Json(DayTitle { id, title }))
+}
+
 pub async fn delete_day(
     _: Trainer,
     State(state): State<AppState>,
