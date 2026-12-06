@@ -99,3 +99,13 @@ Push notifications announce new, cancelled and upcoming lessons and lesson reque
 
 - **Price:** Free
 - **Availability:** all countries **except China mainland** (removes the China security assessment and AIGC notices)
+
+## Version 1.1 — What's New (4000 max)
+
+```
+• Gelişim fotoğrafları: antrenörün önden, yandan ve arkadan fotoğraf ekleyebilir; ilk ve son hal yan yana karşılaştırılır. Fotoğrafları yalnızca sen ve antrenörün görürsünüz.
+• Aylık takvim: Program sekmesinde hafta ile ay görünümü arasında geçiş yapın; her günün ders sayısı bir bakışta görünür.
+• Üye bilgilerini düzenleme: ad, telefon ve hedef artık güncellenebiliyor.
+• Antrenman planı: hareketleri tek dokunuşla düzenleyin, antrenman günlerinin adını değiştirin.
+• Küçük iyileştirmeler ve hata düzeltmeleri.
+```
