@@ -306,6 +306,33 @@ pub async fn delete_measurement(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Deletes a member for good: lessons, plans, measurements, photos, invites
+/// and payments go with it (database cascades), and so does the member's own
+/// app account, whose login then has nothing linked. Passive is the
+/// reversible alternative.
+pub async fn delete(
+    _: Trainer,
+    State(state): State<AppState>,
+    Path(member_id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    let mut tx = state.db.begin().await?;
+    let account: Option<Option<Uuid>> =
+        sqlx::query_scalar("DELETE FROM members WHERE id = $1 RETURNING account_id")
+            .bind(member_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let account = account.ok_or(AppError::NotFound)?;
+    if let Some(account_id) = account {
+        sqlx::query("DELETE FROM accounts WHERE id = $1 AND role = 'member'")
+            .bind(account_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    tracing::info!("the trainer deleted a member");
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[cfg(test)]
 mod tests {
     use super::name_case;

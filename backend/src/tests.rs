@@ -2332,3 +2332,251 @@ async fn the_panel_page_is_locked_down() {
     assert!(csp.contains("frame-ancestors 'none'"));
     assert_eq!(response.headers()[header::X_FRAME_OPTIONS], "DENY");
 }
+
+#[sqlx::test]
+async fn the_trainer_deletes_a_member_with_everything_attached(db: PgPool) {
+    let app = test_app(db.clone());
+    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let can = create_member(&app, "Can Yılmaz").await;
+    call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&ayse, "2027-01-04T09:00:00Z", 60)),
+    )
+    .await;
+    call(
+        &app,
+        Method::POST,
+        &format!("/v1/members/{ayse}/payments"),
+        Some(json!({ "paid_on": "2026-12-01", "amount_cents": 100000 })),
+    )
+    .await;
+
+    // Members cannot delete anyone.
+    let (status, _) = send(
+        &app,
+        Method::DELETE,
+        &format!("/v1/members/{can}"),
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, _) = call(&app, Method::DELETE, &format!("/v1/members/{ayse}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = call(&app, Method::DELETE, &format!("/v1/members/{ayse}"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    for table in ["lessons", "payments", "invites"] {
+        let (left,): (i64,) = sqlx::query_as(&format!(
+            "SELECT COUNT(*) FROM {table} WHERE member_id = $1::uuid"
+        ))
+        .bind(&ayse)
+        .fetch_one(&db)
+        .await
+        .expect("count");
+        assert_eq!(left, 0, "{table}");
+    }
+    // Her login has no account any more; the other member is untouched.
+    let (_, session) = send(&app, Method::GET, "/v1/session", None, Some("user-ayse")).await;
+    assert_eq!(session["role"], Value::Null);
+    let (status, _) = call(&app, Method::GET, &format!("/v1/members/{can}"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    // The trainer's own account is never touched.
+    let (_, me) = call(&app, Method::GET, "/v1/session", None).await;
+    assert_eq!(me["role"], "trainer");
+}
+
+#[sqlx::test]
+async fn monthly_fees_and_payments_add_up(db: PgPool) {
+    let app = test_app(db.clone());
+    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let can = create_member(&app, "Can Yılmaz").await;
+    let elif = create_member(&app, "Elif Kaya").await;
+    let pay = |member: &str, day: &str, cents: i64, note: &str| {
+        (
+            format!("/v1/members/{member}/payments"),
+            json!({ "paid_on": day, "amount_cents": cents, "note": note }),
+        )
+    };
+
+    // Fees: Ayşe 4000 TL, Can 3000 TL, Elif none.
+    for (member, cents) in [(&ayse, 400000), (&can, 300000)] {
+        let (status, _) = call(
+            &app,
+            Method::PUT,
+            &format!("/v1/members/{member}/fee"),
+            Some(json!({ "monthly_cents": cents })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    for bad in [
+        json!({ "monthly_cents": -1 }),
+        json!({ "monthly_cents": 100000001 }),
+    ] {
+        let (status, _) = call(
+            &app,
+            Method::PUT,
+            &format!("/v1/members/{ayse}/fee"),
+            Some(bad),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    for (path, body) in [
+        pay(&ayse, "2026-11-01", 250000, "Nakit"),
+        pay(&ayse, "2026-11-15", 150050, "Havale"),
+        pay(&can, "2026-11-03", 100000, ""),
+        pay(&can, "2026-10-28", 300000, "Önceki ay"),
+        pay(&elif, "2026-11-05", 50000, "Tek ders"),
+    ] {
+        let (status, _) = call(&app, Method::POST, &path, Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    for bad in [
+        json!({ "paid_on": "2026-11-01", "amount_cents": 0 }),
+        json!({ "paid_on": "2099-01-01", "amount_cents": 100 }),
+    ] {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            &format!("/v1/members/{ayse}/payments"),
+            Some(bad),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    // Overpaid by 0.50 TL: nothing due, never negative.
+    let (_, month) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/members/{ayse}/payments?month=2026-11"),
+        None,
+    )
+    .await;
+    assert_eq!(month["monthly_cents"], 400000);
+    assert_eq!(month["paid_cents"], 400050);
+    assert_eq!(month["due_cents"], 0);
+    assert_eq!(month["payments"][1]["note"], "Havale");
+
+    // Can paid only part of November; October's payment stays in October.
+    let (_, month) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/members/{can}/payments?month=2026-11"),
+        None,
+    )
+    .await;
+    assert_eq!(month["due_cents"], 200000);
+    let (_, october) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/members/{can}/payments?month=2026-10"),
+        None,
+    )
+    .await;
+    assert_eq!(october["paid_cents"], 300000);
+    assert_eq!(october["due_cents"], 0);
+    let (_, none) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/members/{elif}/payments?month=2026-11"),
+        None,
+    )
+    .await;
+    assert_eq!(none["monthly_cents"], Value::Null);
+    assert_eq!(none["due_cents"], Value::Null);
+
+    let (status, summary) = call(
+        &app,
+        Method::GET,
+        "/v1/payments/summary?month=2026-11",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(summary["expected_cents"], 700000);
+    assert_eq!(summary["collected_cents"], 550050);
+    assert_eq!(summary["outstanding_cents"], 200000);
+    assert_eq!(summary["members"][0]["full_name"], "Can Yılmaz");
+    assert_eq!(summary["members"][0]["due_cents"], 200000);
+    let (status, _) = call(
+        &app,
+        Method::GET,
+        "/v1/payments/summary?month=2026-13",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Members never see money: not in their profile, not through these.
+    let (_, me) = send(&app, Method::GET, "/v1/me", None, Some("user-ayse")).await;
+    assert!(!me.to_string().contains("cents"));
+    for path in [
+        format!("/v1/members/{ayse}/payments?month=2026-11"),
+        "/v1/payments/summary?month=2026-11".to_owned(),
+    ] {
+        let (status, _) = send(&app, Method::GET, &path, None, Some("user-ayse")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    // Removing a payment and a fee.
+    let id = month["payments"][0]["id"].as_str().map(str::to_owned);
+    let (_, ayse_month) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/members/{ayse}/payments?month=2026-11"),
+        None,
+    )
+    .await;
+    let first = ayse_month["payments"][0]["id"].as_str().expect("id");
+    let _ = id;
+    let (status, _) = call(&app, Method::DELETE, &format!("/v1/payments/{first}"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, ayse_month) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/members/{ayse}/payments?month=2026-11"),
+        None,
+    )
+    .await;
+    assert_eq!(ayse_month["due_cents"], 249950);
+    call(
+        &app,
+        Method::PUT,
+        &format!("/v1/members/{ayse}/fee"),
+        Some(json!({ "monthly_cents": null })),
+    )
+    .await;
+    let (_, ayse_month) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/members/{ayse}/payments?month=2026-11"),
+        None,
+    )
+    .await;
+    assert_eq!(ayse_month["monthly_cents"], Value::Null);
+
+    // Passive members drop out of the summary.
+    let (_, passive) = call(&app, Method::GET, &format!("/v1/members/{can}"), None).await;
+    call(
+        &app,
+        Method::PUT,
+        &format!("/v1/members/{can}"),
+        Some(json!({ "full_name": passive["full_name"], "phone": "", "status": "passive" })),
+    )
+    .await;
+    let (_, summary) = call(
+        &app,
+        Method::GET,
+        "/v1/payments/summary?month=2026-11",
+        None,
+    )
+    .await;
+    assert_eq!(summary["members"], json!([]));
+}

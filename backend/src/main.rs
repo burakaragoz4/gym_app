@@ -8,6 +8,7 @@ mod invites;
 mod lessons;
 mod me;
 mod members;
+mod payments;
 mod photos;
 mod push;
 mod requests;
@@ -62,7 +63,9 @@ fn app(state: AppState) -> Router {
         .route("/v1/members/{member_id}/invites", post(invites::create))
         .route(
             "/v1/members/{member_id}",
-            get(members::detail).put(members::update),
+            get(members::detail)
+                .put(members::update)
+                .delete(members::delete),
         )
         .route(
             "/v1/members/{member_id}/workout-days",
@@ -122,6 +125,16 @@ fn app(state: AppState) -> Router {
             post(requests::reject),
         )
         .route("/v1/trainer", get(trainer::get).put(trainer::put))
+        .route(
+            "/v1/members/{member_id}/payments",
+            get(payments::member_month).post(payments::add_payment),
+        )
+        .route("/v1/members/{member_id}/fee", put(payments::set_fee))
+        .route("/v1/payments/summary", get(payments::summary))
+        .route(
+            "/v1/payments/{payment_id}",
+            delete(payments::delete_payment),
+        )
         .route("/v1/ui-config", get(ui_config::live))
         .route("/admin", get(admin::page))
         .route("/admin/", get(admin::page))
