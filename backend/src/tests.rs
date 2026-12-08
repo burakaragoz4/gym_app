@@ -86,7 +86,15 @@ fn test_app(db: PgPool) -> Router {
         auth: Some(Arc::new(FakeVerifier)),
         bootstrap_trainer_uid: Some(Arc::from("trainer-uid")),
         password_sign_in: Some(Arc::new(FakeSignIn)),
+        media_dir: Arc::new(test_media_dir()),
     })
+}
+
+/// A fresh directory per test run for uploaded videos.
+fn test_media_dir() -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("gym-media-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).expect("media dir");
+    dir
 }
 
 /// Sends one request as the trainer and returns the status and JSON body
@@ -181,6 +189,7 @@ async fn api_rejects_missing_wrong_and_unconfigured_credentials() {
         auth: None,
         bootstrap_trainer_uid: None,
         password_sign_in: None,
+        media_dir: Arc::new(test_media_dir()),
     });
     let (status, body) = send(&closed, Method::GET, "/v1/members", None, Some(TOKEN)).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
@@ -2313,6 +2322,7 @@ async fn the_panel_page_is_locked_down() {
         auth: None,
         bootstrap_trainer_uid: None,
         password_sign_in: None,
+        media_dir: Arc::new(test_media_dir()),
     });
     let response = app
         .oneshot(
@@ -2579,4 +2589,206 @@ async fn monthly_fees_and_payments_add_up(db: PgPool) {
     )
     .await;
     assert_eq!(summary["members"], json!([]));
+}
+
+/// Sends raw bytes with extra headers; returns status, headers and body.
+async fn send_raw(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    body: Vec<u8>,
+    token: &str,
+    headers: &[(&str, &str)],
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"));
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::from(body)).expect("request"))
+        .await
+        .expect("response");
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    (status, headers, bytes.to_vec())
+}
+
+#[sqlx::test]
+async fn trainers_upload_exercise_videos_members_watch_them(db: PgPool) {
+    let app = test_app(db);
+    let _ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    // A minimal ISO media header: size, "ftyp", brand.
+    let mp4 = |fill: u8| [b"\x00\x00\x00\x18ftypisom".to_vec(), vec![fill; 5000]].concat();
+
+    let (status, _, _) = send_raw(
+        &app,
+        Method::POST,
+        "/v1/exercise-videos?name=Bench%20press",
+        b"not a video at all".to_vec(),
+        TOKEN,
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _, _) = send_raw(
+        &app,
+        Method::POST,
+        "/v1/exercise-videos?name=Bench%20press",
+        mp4(1),
+        "user-ayse",
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _, _) = send_raw(
+        &app,
+        Method::POST,
+        "/v1/exercise-videos?name=%20%20",
+        mp4(1),
+        TOKEN,
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _, body) = send_raw(
+        &app,
+        Method::POST,
+        "/v1/exercise-videos?name=Bench%20%20press",
+        mp4(1),
+        TOKEN,
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let first: Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(first["name"], "Bench press");
+    // Same name, different case: replaces the first.
+    let (status, _, body) = send_raw(
+        &app,
+        Method::POST,
+        "/v1/exercise-videos?name=BENCH%20PRESS",
+        mp4(2),
+        TOKEN,
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let second: Value = serde_json::from_slice(&body).expect("json");
+    send_raw(
+        &app,
+        Method::POST,
+        "/v1/exercise-videos?name=%C5%9E%C4%B1nav",
+        mp4(3),
+        TOKEN,
+        &[],
+    )
+    .await;
+
+    // Members see the library and can watch.
+    let (status, list) = send(
+        &app,
+        Method::GET,
+        "/v1/exercise-videos",
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let names: Vec<&str> = list
+        .as_array()
+        .expect("list")
+        .iter()
+        .map(|v| v["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(names, ["BENCH PRESS", "Şınav"]);
+    let old = first["id"].as_str().expect("id");
+    let (status, _, _) = send_raw(
+        &app,
+        Method::GET,
+        &format!("/v1/exercise-videos/{old}/file"),
+        vec![],
+        "user-ayse",
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let id = second["id"].as_str().expect("id");
+    let (status, headers, body) = send_raw(
+        &app,
+        Method::GET,
+        &format!("/v1/exercise-videos/{id}/file"),
+        vec![],
+        "user-ayse",
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "video/mp4");
+    assert_eq!(body, mp4(2));
+    // Players seek with ranges.
+    let (status, headers, body) = send_raw(
+        &app,
+        Method::GET,
+        &format!("/v1/exercise-videos/{id}/file"),
+        vec![],
+        "user-ayse",
+        &[("range", "bytes=100-199")],
+    )
+    .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body.len(), 100);
+    assert!(
+        headers[header::CONTENT_RANGE]
+            .to_str()
+            .expect("range")
+            .starts_with("bytes 100-199/")
+    );
+    // Not for strangers.
+    let (status, _, _) = send_raw(
+        &app,
+        Method::GET,
+        &format!("/v1/exercise-videos/{id}/file"),
+        vec![],
+        STRANGER_TOKEN,
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, _) = send(
+        &app,
+        Method::DELETE,
+        &format!("/v1/exercise-videos/{id}"),
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call(
+        &app,
+        Method::DELETE,
+        &format!("/v1/exercise-videos/{id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = send_raw(
+        &app,
+        Method::GET,
+        &format!("/v1/exercise-videos/{id}/file"),
+        vec![],
+        TOKEN,
+        &[],
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

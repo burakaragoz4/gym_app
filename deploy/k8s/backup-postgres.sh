@@ -32,3 +32,15 @@ trap - EXIT
 find "$backup_dir" -name 'gym_app-*.dump' -mtime +"$keep_days" -delete
 
 printf 'Database backup created: %s (%s)\n' "$backup_file" "$(du -h "$backup_file" | cut -f1)"
+
+# Exercise videos: one mirror kept up to date (not one copy a day; they are
+# large and only ever added or replaced).
+volume="$(kubectl get pvc -n gym-app gym-app-media -o jsonpath='{.spec.volumeName}' 2>/dev/null || true)"
+if [ -n "$volume" ]; then
+    media="$(kubectl get pv "$volume" -o jsonpath='{.spec.local.path}{.spec.hostPath.path}')"
+    if [ -d "$media" ]; then
+        rsync -a --delete "$media"/ "$backup_dir/media/"
+        printf 'Media mirrored: %s\n' "$(du -sh "$backup_dir/media" | cut -f1)"
+    fi
+fi
+

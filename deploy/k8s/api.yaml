@@ -1,3 +1,17 @@
+# Exercise videos uploaded by the trainer.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gym-app-media
+  namespace: gym-app
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi
+---
 apiVersion: v1
 kind: Service
 metadata:
@@ -32,6 +46,8 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
+        # Lets the API write to the media volume.
+        fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -60,6 +76,8 @@ spec:
                   optional: true
             - name: FCM_SERVICE_ACCOUNT_FILE
               value: /var/run/secrets/fcm/service-account.json
+            - name: MEDIA_DIR
+              value: /data/media
             - name: PORT
               value: "8080"
             - name: RUST_LOG
@@ -92,6 +110,8 @@ spec:
             - name: fcm
               mountPath: /var/run/secrets/fcm
               readOnly: true
+            - name: media
+              mountPath: /data/media
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -105,3 +125,6 @@ spec:
           secret:
             secretName: gym-app-fcm
             optional: true
+        - name: media
+          persistentVolumeClaim:
+            claimName: gym-app-media

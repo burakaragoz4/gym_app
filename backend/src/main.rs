@@ -15,6 +15,7 @@ mod requests;
 mod schedule;
 mod trainer;
 mod ui_config;
+mod videos;
 mod workouts;
 
 use std::{env, net::SocketAddr, sync::Arc};
@@ -39,6 +40,8 @@ struct AppState {
     bootstrap_trainer_uid: Option<Arc<str>>,
     /// Signs the supervisor panel in; `None` keeps the panel closed.
     password_sign_in: Option<Arc<dyn admin::PasswordSignIn>>,
+    /// Where uploaded exercise videos are kept.
+    media_dir: Arc<std::path::PathBuf>,
 }
 
 #[derive(Serialize)]
@@ -125,6 +128,14 @@ fn app(state: AppState) -> Router {
             post(requests::reject),
         )
         .route("/v1/trainer", get(trainer::get).put(trainer::put))
+        .route(
+            "/v1/exercise-videos",
+            get(videos::list)
+                .post(videos::upload)
+                .layer(axum::extract::DefaultBodyLimit::disable()),
+        )
+        .route("/v1/exercise-videos/{video_id}", delete(videos::delete))
+        .route("/v1/exercise-videos/{video_id}/file", get(videos::file))
         .route(
             "/v1/members/{member_id}/payments",
             get(payments::member_month).post(payments::add_payment),
@@ -280,6 +291,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
+    let media_dir = std::path::PathBuf::from(
+        env::var("MEDIA_DIR").unwrap_or_else(|_| "/data/media".to_owned()),
+    );
+
     let database_url = env::var("DATABASE_URL")?;
     let db = PgPoolOptions::new()
         .max_connections(10)
@@ -318,6 +333,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             auth,
             bootstrap_trainer_uid,
             password_sign_in,
+            media_dir: Arc::new(media_dir),
         }),
     )
     .with_graceful_shutdown(shutdown_signal())
