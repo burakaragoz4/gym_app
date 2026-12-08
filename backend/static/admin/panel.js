@@ -139,7 +139,12 @@ async function api(method, path, body) {
     headers: { Authorization: `Bearer ${state.session.idToken}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  let response = await send();
+  let response;
+  try {
+    response = await send();
+  } catch {
+    throw new Error('Sunucuya bağlanılamadı. Terminaldeki panel tüneli kapanmış olabilir; ./deploy/admin-panel.sh açık mı? Değişikliklerin bu sayfada duruyor, bağlantı gelince tekrar dene.');
+  }
   if (response.status === 401) {
     try { await refreshSession(); response = await send(); } catch { /* handled below */ }
   }
