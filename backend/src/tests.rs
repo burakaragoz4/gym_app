@@ -43,11 +43,49 @@ impl TokenVerifier for FakeVerifier {
     }
 }
 
+/// Accepts `boss@example.com` / `right` and signs in as `user-boss`;
+/// refreshing returns the same tokens.
+struct FakeSignIn;
+
+#[async_trait::async_trait]
+impl crate::admin::PasswordSignIn for FakeSignIn {
+    async fn sign_in(
+        &self,
+        email: &str,
+        password: &str,
+    ) -> Result<crate::admin::Tokens, crate::admin::SignInError> {
+        match (email, password) {
+            ("boss@example.com", "right") => Ok(crate::admin::Tokens {
+                id_token: "user-boss".to_owned(),
+                refresh_token: "refresh-boss".to_owned(),
+                expires_in: 3600,
+            }),
+            ("member@example.com", "right") => Ok(crate::admin::Tokens {
+                id_token: "user-ayse".to_owned(),
+                refresh_token: "refresh-ayse".to_owned(),
+                expires_in: 3600,
+            }),
+            _ => Err(crate::admin::SignInError::Rejected),
+        }
+    }
+
+    async fn refresh(
+        &self,
+        refresh_token: &str,
+    ) -> Result<crate::admin::Tokens, crate::admin::SignInError> {
+        match refresh_token {
+            "refresh-boss" => self.sign_in("boss@example.com", "right").await,
+            _ => Err(crate::admin::SignInError::Rejected),
+        }
+    }
+}
+
 fn test_app(db: PgPool) -> Router {
     app(AppState {
         db,
         auth: Some(Arc::new(FakeVerifier)),
         bootstrap_trainer_uid: Some(Arc::from("trainer-uid")),
+        password_sign_in: Some(Arc::new(FakeSignIn)),
     })
 }
 
@@ -142,6 +180,7 @@ async fn api_rejects_missing_wrong_and_unconfigured_credentials() {
         db,
         auth: None,
         bootstrap_trainer_uid: None,
+        password_sign_in: None,
     });
     let (status, body) = send(&closed, Method::GET, "/v1/members", None, Some(TOKEN)).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
@@ -2186,4 +2225,110 @@ async fn supervisor_drafts_publishes_and_rolls_back_the_remote_ui(db: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, live) = send(&app, Method::GET, "/v1/ui-config", None, None).await;
     assert_eq!(live["version"], 0);
+}
+
+#[sqlx::test]
+async fn only_supervisors_can_sign_in_to_the_panel(db: PgPool) {
+    let app = test_app(db.clone());
+    let _ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    sqlx::query(
+        "INSERT INTO accounts (firebase_uid, email, role, display_name, is_supervisor) \
+         VALUES ('user-boss-uid', 'boss@example.com', 'trainer', 'Boss', TRUE)",
+    )
+    .execute(&db)
+    .await
+    .expect("insert");
+
+    let login = |email: &str, password: &str| json!({ "email": email, "password": password });
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/v1/admin/login",
+        Some(login("boss@example.com", "wrong")),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // A real account that is not a supervisor gets no tokens.
+    let (status, body) = send(
+        &app,
+        Method::POST,
+        "/v1/admin/login",
+        Some(login("member@example.com", "right")),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body.get("id_token"), None);
+
+    let (status, session) = send(
+        &app,
+        Method::POST,
+        "/v1/admin/login",
+        Some(login("boss@example.com", "right")),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(session["email"], "boss@example.com");
+    let token = session["id_token"].as_str().expect("token").to_owned();
+    let (status, _) = send(&app, Method::GET, "/v1/admin/ui-config", None, Some(&token)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, refreshed) = send(
+        &app,
+        Method::POST,
+        "/v1/admin/refresh",
+        Some(json!({ "refresh_token": "refresh-boss" })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(refreshed["id_token"], "user-boss");
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/v1/admin/refresh",
+        Some(json!({ "refresh_token": "stolen" })),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // A supervisor who is switched off loses access at once.
+    sqlx::query("UPDATE accounts SET is_supervisor = FALSE WHERE firebase_uid = 'user-boss-uid'")
+        .execute(&db)
+        .await
+        .expect("revoke");
+    let (status, _) = send(&app, Method::GET, "/v1/admin/ui-config", None, Some(&token)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn the_panel_page_is_locked_down() {
+    let app = super::app(AppState {
+        db: sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://unused@127.0.0.1/unused")
+            .expect("lazy pool"),
+        auth: None,
+        bootstrap_trainer_uid: None,
+        password_sign_in: None,
+    });
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/admin")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let csp = response.headers()[header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .expect("csp");
+    assert!(csp.contains("script-src 'self'"));
+    assert!(csp.contains("connect-src 'self'"));
+    assert!(csp.contains("frame-ancestors 'none'"));
+    assert_eq!(response.headers()[header::X_FRAME_OPTIONS], "DENY");
 }

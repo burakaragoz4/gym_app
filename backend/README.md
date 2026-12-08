@@ -105,3 +105,30 @@ The API tests create a temporary database per test, so they need a PostgreSQL se
 ```sh
 DATABASE_URL=postgres://USER@127.0.0.1:5432/postgres cargo test --manifest-path backend/Cargo.toml
 ```
+
+## Supervisor panel (remote UI)
+
+`https://gymapi.tbctechstudio.com.tr:8443/admin` lets a supervisor change the
+apps without an App Store release: texts, light/dark colors and corner
+radius, home section order and visibility, shortcuts, lists (lesson types,
+exercise and goal suggestions, home headlines), content blocks (cards, text,
+images, buttons in the home slots, per audience and date range), feature
+switches, maintenance mode and a minimum build that forces an update.
+
+- Changes are saved as drafts, published as revisions and rolled back by
+  publishing an older revision; `DELETE /v1/admin/ui-config/live` returns every
+  app to its built-in design.
+- The config is validated against a strict schema (`src/ui_config.rs`); the
+  app (`lib/remote_ui.dart`) also ignores anything it cannot use and keeps
+  its own defaults, so a bad publish cannot break it.
+- Only data is published, never code; blocks use the app's own components.
+- Supervisors are accounts with `is_supervisor = true` (set in the database).
+  The panel signs in through `POST /v1/admin/login`, which only returns tokens
+  to supervisors, and runs under a strict CSP.
+- After adding `_t('key', 'default')` texts in the app, run
+  `python3 tool/text_catalog.py` so the panel lists them.
+
+| Variable | Meaning |
+| --- | --- |
+| `FIREBASE_API_KEY` | The iOS app's public Firebase API key, for panel sign-in |
+| `FIREBASE_IOS_BUNDLE_ID` | The bundle the key is restricted to |

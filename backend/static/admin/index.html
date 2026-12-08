@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Form Studio · Yönetim paneli</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/admin/panel.css">
+<script src="/admin/panel.js" defer></script>
+</head>
+<body>
+
+<section id="login" class="login" hidden>
+  <form id="login-form" class="login-card" autocomplete="on">
+    <div class="brand"><span class="logo">F</span> Form Studio</div>
+    <h1>Yönetim paneli</h1>
+    <p class="muted">Uygulamanın görünümünü App Store güncellemesi olmadan yönet.</p>
+    <label>E-posta <input id="login-email" type="email" required autocomplete="username"></label>
+    <label>Şifre <input id="login-password" type="password" required autocomplete="current-password"></label>
+    <p id="login-error" class="error" role="alert" hidden></p>
+    <button type="submit" class="primary" id="login-submit">Giriş yap</button>
+  </form>
+</section>
+
+<div id="app" class="app" hidden>
+  <header class="topbar">
+    <div class="brand"><span class="logo">F</span> Form Studio <span class="muted">· Panel</span></div>
+    <div class="status">
+      <span id="status-live" class="pill"></span>
+      <span id="status-dirty" class="pill warn" hidden>Kaydedilmemiş değişiklik</span>
+    </div>
+    <div class="actions">
+      <input id="save-note" class="note" placeholder="Değişiklik notu (isteğe bağlı)" maxlength="200">
+      <button id="save" class="secondary">Taslağı kaydet</button>
+      <button id="publish" class="primary">Kaydet ve yayınla</button>
+      <button id="logout" class="ghost" title="Çıkış yap">Çıkış</button>
+    </div>
+  </header>
+
+  <p id="banner" class="banner" role="status" hidden></p>
+
+  <main class="layout">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="theme" aria-selected="true">🎨 Tema</button>
+      <button role="tab" data-tab="layout">🧱 Düzen</button>
+      <button role="tab" data-tab="texts">✏️ Metinler</button>
+      <button role="tab" data-tab="blocks">📣 İçerik blokları</button>
+      <button role="tab" data-tab="lists">📋 Listeler</button>
+      <button role="tab" data-tab="features">🔀 Özellikler</button>
+      <button role="tab" data-tab="app">🛠 Uygulama</button>
+      <button role="tab" data-tab="history">🕘 Geçmiş</button>
+      <button role="tab" data-tab="json">{ } JSON</button>
+    </nav>
+
+    <section id="editor" class="editor"></section>
+
+    <aside class="preview-pane">
+      <div class="preview-controls">
+        <div class="seg" id="preview-role">
+          <button data-value="trainer" aria-pressed="true">Antrenör</button>
+          <button data-value="member">Üye</button>
+        </div>
+        <div class="seg" id="preview-mode">
+          <button data-value="light" aria-pressed="true">Açık</button>
+          <button data-value="dark">Koyu</button>
+        </div>
+      </div>
+      <div class="phone"><div id="preview" class="screen"></div></div>
+      <p class="muted small">Önizleme yaklaşık görünümdür; kesin sonuç için yayınladıktan sonra uygulamayı aç.</p>
+    </aside>
+  </main>
+</div>
+
+<dialog id="confirm">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="ghost">Vazgeç</button>
+      <button value="ok" id="confirm-ok" class="primary">Onayla</button>
+    </div>
+  </form>
+</dialog>
+
+</body>
+</html>

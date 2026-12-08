@@ -1,3 +1,4 @@
+mod admin;
 mod auth;
 mod branding;
 mod diet;
@@ -35,6 +36,8 @@ struct AppState {
     auth: Option<Arc<dyn firebase::TokenVerifier>>,
     /// Firebase user that becomes the trainer on first sign-in.
     bootstrap_trainer_uid: Option<Arc<str>>,
+    /// Signs the supervisor panel in; `None` keeps the panel closed.
+    password_sign_in: Option<Arc<dyn admin::PasswordSignIn>>,
 }
 
 #[derive(Serialize)]
@@ -120,6 +123,13 @@ fn app(state: AppState) -> Router {
         )
         .route("/v1/trainer", get(trainer::get).put(trainer::put))
         .route("/v1/ui-config", get(ui_config::live))
+        .route("/admin", get(admin::page))
+        .route("/admin/", get(admin::page))
+        .route("/admin/panel.js", get(admin::script))
+        .route("/admin/panel.css", get(admin::styles))
+        .route("/admin/texts.json", get(admin::texts))
+        .route("/v1/admin/login", post(admin::login))
+        .route("/v1/admin/refresh", post(admin::refresh))
         .route(
             "/v1/admin/ui-config",
             get(ui_config::workspace)
@@ -241,6 +251,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .filter(|uid| !uid.is_empty())
         .map(Arc::from);
 
+    // The app's own (public) Firebase API key, which is tied to its bundle.
+    let password_sign_in: Option<Arc<dyn admin::PasswordSignIn>> = match (
+        env::var("FIREBASE_API_KEY"),
+        env::var("FIREBASE_IOS_BUNDLE_ID"),
+    ) {
+        (Ok(key), Ok(bundle)) if !key.trim().is_empty() && !bundle.trim().is_empty() => Some(
+            admin::FirebasePasswordSignIn::new(key.trim().to_owned(), bundle.trim().to_owned()),
+        ),
+        _ => {
+            tracing::warn!(
+                "FIREBASE_API_KEY or FIREBASE_IOS_BUNDLE_ID not set; the panel cannot sign in"
+            );
+            None
+        }
+    };
+
     let database_url = env::var("DATABASE_URL")?;
     let db = PgPoolOptions::new()
         .max_connections(10)
@@ -278,6 +304,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             db,
             auth,
             bootstrap_trainer_uid,
+            password_sign_in,
         }),
     )
     .with_graceful_shutdown(shutdown_signal())

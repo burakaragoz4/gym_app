@@ -46,6 +46,12 @@ spec:
                   key: DATABASE_URL
             - name: FIREBASE_PROJECT_ID
               value: gym-app-501fd
+            # The iOS app's own public API key and bundle, used by the
+            # supervisor panel to sign in through this server.
+            - name: FIREBASE_API_KEY
+              value: AIzaSyBTiyw5qvB_CyiYmBfipCrbkGbHB2UoEWA
+            - name: FIREBASE_IOS_BUNDLE_ID
+              value: com.tbctechstudio.gym
             - name: BOOTSTRAP_TRAINER_UID
               valueFrom:
                 secretKeyRef:
