@@ -109,3 +109,12 @@ Push notifications announce new, cancelled and upcoming lessons and lesson reque
 • Antrenman planı: hareketleri tek dokunuşla düzenleyin, antrenman günlerinin adını değiştirin.
 • Küçük iyileştirmeler ve hata düzeltmeleri.
 ```
+
+## Version 1.2 — What's New
+
+```
+• Stüdyonuzdan duyurular: antrenörünüzün paylaştığı duyuru ve kampanyalar artık ana sayfada.
+• Daha esnek görünüm: renkler, ana sayfa düzeni ve metinler uygulamayı güncellemeden iyileştirilebiliyor.
+• Bakım ve sürüm bildirimleri: bakım çalışmalarında ve önemli güncellemelerde uygulama içinden bilgilendirilirsiniz.
+• Küçük iyileştirmeler ve hata düzeltmeleri.
+```
