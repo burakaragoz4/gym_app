@@ -1,13 +1,21 @@
 part of 'trainer_app.dart';
 
-const _memberGoals = [
+/// Remotely editable lists fall back to these built-in ones.
+List<String> get _memberGoals => _ui.list('member_goals', _defaultMemberGoals);
+
+const _defaultMemberGoals = [
   'Güç kazanımı',
   'Yağ yakımı',
   'Kas gelişimi',
   'Genel kondisyon',
 ];
 
-const _lessonTypes = {
+Map<String, Color> get _lessonTypes => switch (_ui.lessonTypes) {
+  final types? => {for (final type in types) type.name: type.color},
+  null => _defaultLessonTypes,
+};
+
+const _defaultLessonTypes = {
   'Özel ders': Color(0xFF86A956),
   'Üst vücut': Color(0xFF86A956),
   'Alt vücut': Color(0xFFD69973),
@@ -51,10 +59,7 @@ class _SheetHandle extends StatelessWidget {
       child: Container(
         width: 38,
         height: 4,
-        decoration: BoxDecoration(
-          color: _line,
-          borderRadius: BorderRadius.circular(99),
-        ),
+        decoration: BoxDecoration(color: _line, borderRadius: _radius(99)),
       ),
     );
   }
@@ -146,7 +151,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: _ink,
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: _radius(20),
                     ),
                     child: Row(
                       children: [
@@ -186,7 +191,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: _onInk.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: _radius(12),
                           ),
                           child: Text(
                             appointment.time,
@@ -241,7 +246,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                     padding: const EdgeInsets.all(15),
                     decoration: BoxDecoration(
                       color: _tintGreen,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: _radius(18),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,7 +310,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                           vertical: 14,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
+                          borderRadius: _radius(15),
                         ),
                       ),
                     ),
@@ -319,7 +324,7 @@ class _AppointmentDetailsSheet extends StatelessWidget {
                         foregroundColor: _onInk,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
+                          borderRadius: _radius(15),
                         ),
                       ),
                       child: const Text('Tamam'),
@@ -379,7 +384,7 @@ class _PickerField extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: _canvas,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: _radius(16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -695,7 +700,7 @@ class _ReminderTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: _canvas,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: _radius(17),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -828,9 +833,7 @@ class _FormSheet extends StatelessWidget {
                     backgroundColor: _ink,
                     foregroundColor: _onInk,
                     padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
-                    ),
+                    shape: RoundedRectangleBorder(borderRadius: _radius(15)),
                   ),
                   child: Text(submitLabel),
                 ),
@@ -1039,7 +1042,7 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
           DropdownButtonFormField<_Member>(
             initialValue: _member,
             isExpanded: true,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: _radius(16),
             decoration: const InputDecoration(
               labelText: 'Üye',
               prefixIcon: Icon(Icons.person_outline_rounded),
@@ -1182,7 +1185,10 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
   }
 }
 
-const _workoutDaySuggestions = [
+List<String> get _workoutDaySuggestions =>
+    _ui.list('workout_day_suggestions', _defaultWorkoutDaySuggestions);
+
+const _defaultWorkoutDaySuggestions = [
   'Üst vücut',
   'Alt vücut',
   'Tüm vücut',
@@ -1193,7 +1199,10 @@ const _workoutDaySuggestions = [
   'Kondisyon',
 ];
 
-const _exerciseSuggestions = [
+List<String> get _exerciseSuggestions =>
+    _ui.list('exercise_suggestions', _defaultExerciseSuggestions);
+
+const _defaultExerciseSuggestions = [
   'Bench press',
   'Göğüs press',
   'Lat pulldown',
@@ -1215,10 +1224,10 @@ class _WorkoutDaySheet extends StatefulWidget {
     this.title = 'Antrenman günü ekle',
     this.subtitle = 'Günü adlandır, ardından hareketlerini ekle.',
     this.hint = 'Örn. Pazartesi · Üst vücut',
-    this.suggestions = _workoutDaySuggestions,
+    List<String>? suggestions,
     this.initial,
     this.submitLabel = 'Günü ekle',
-  });
+  }) : _suggestions = suggestions;
 
   /// The current name when renaming.
   final String? initial;
@@ -1227,7 +1236,9 @@ class _WorkoutDaySheet extends StatefulWidget {
   final String title;
   final String subtitle;
   final String hint;
-  final List<String> suggestions;
+  final List<String>? _suggestions;
+
+  List<String> get suggestions => _suggestions ?? _workoutDaySuggestions;
 
   @override
   State<_WorkoutDaySheet> createState() => _WorkoutDaySheetState();
@@ -1302,7 +1313,8 @@ class _WorkoutDaySheetState extends State<_WorkoutDaySheet> {
 }
 
 /// Suggestions that are held for a time rather than repeated.
-const _timedSuggestions = {'Plank'};
+Set<String> get _timedSuggestions =>
+    _ui.list('timed_exercises', const ['Plank']).toSet();
 
 /// Creates or edits an exercise and pops it as an [_Exercise].
 class _ExerciseSheet extends StatefulWidget {
@@ -1485,10 +1497,7 @@ class _StepperRow extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-      decoration: BoxDecoration(
-        color: _canvas,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: BoxDecoration(color: _canvas, borderRadius: _radius(16)),
       child: Row(
         children: [
           Expanded(
@@ -2070,10 +2079,7 @@ class _WorkingDayRow extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-      decoration: BoxDecoration(
-        color: _canvas,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: BoxDecoration(color: _canvas, borderRadius: _radius(16)),
       child: Row(
         children: [
           Expanded(
@@ -2333,10 +2339,7 @@ class _LessonRequestTile extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: _canvas,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: BoxDecoration(color: _canvas, borderRadius: _radius(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

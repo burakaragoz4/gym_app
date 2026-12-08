@@ -440,9 +440,7 @@ class _SignInScreenState extends State<_SignInScreen> {
                   backgroundColor: _surface,
                   side: BorderSide(color: _line),
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: _radius(15)),
                 ),
               ),
               const SizedBox(height: 4),
@@ -754,7 +752,7 @@ class _PrimaryButton extends StatelessWidget {
         backgroundColor: _ink,
         foregroundColor: _onInk,
         padding: const EdgeInsets.symmetric(vertical: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+        shape: RoundedRectangleBorder(borderRadius: _radius(15)),
       ),
       child: busy
           ? SizedBox(

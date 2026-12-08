@@ -108,6 +108,34 @@ class GymPalette {
 
   /// This palette with the brand [accent] replaced; foregrounds on it follow
   /// its lightness so text stays readable.
+  /// [remote]'s colors in place of these; text colors on them are chosen
+  /// for contrast.
+  GymPalette withRemote(RemotePalette remote) {
+    if (remote.isEmpty) return this;
+    final ink = remote.ink ?? this.ink;
+    final canvas = remote.canvas ?? this.canvas;
+    final surface = remote.surface ?? this.surface;
+    return GymPalette(
+      brightness: brightness,
+      ink: ink,
+      onInk: remote.ink == null ? onInk : _bestTextOn(ink),
+      muted: remote.muted == null ? muted : _readableOn(remote.muted!, surface),
+      canvas: canvas,
+      surface: surface,
+      line: line,
+      accent: accent,
+      onAccent: onAccent,
+      accentOnInk: remote.ink == null ? accentOnInk : _readableOn(accent, ink),
+      hero: remote.hero ?? hero,
+      danger: danger,
+      warning: warning,
+      success: success,
+      tintGreen: tintGreen,
+      tintBlue: tintBlue,
+      tintOrange: tintOrange,
+    );
+  }
+
   GymPalette withAccent(Color accent) {
     return GymPalette(
       brightness: brightness,
@@ -149,7 +177,7 @@ class GymPalette {
           error: danger,
         );
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: _radius(16),
       borderSide: BorderSide.none,
     );
     return ThemeData(
@@ -217,6 +245,16 @@ enum AppearanceMode { system, light, dark }
 /// The palette screens paint with right now. Changed only by [GymAppearance].
 GymPalette _palette = GymPalette.light;
 
+/// The published supervisor settings; kept in sync by [AppearanceScope].
+RemoteUi _ui = RemoteUi.empty;
+
+/// The published text for [key], or [fallback] (the built-in text).
+String _t(String key, String fallback) => _ui.text(key, fallback);
+
+/// Corner radius scaled by the published theme.
+BorderRadius _radius(double radius) =>
+    BorderRadius.circular(radius * _ui.radiusScale);
+
 Color get _ink => _palette.ink;
 Color get _onInk => _palette.onInk;
 Color get _muted => _palette.muted;
@@ -238,12 +276,26 @@ Color get _tintOrange => _palette.tintOrange;
 /// current mode and platform brightness, publishes it to the screens and
 /// rebuilds everything below when it changes (keeping all state).
 class GymAppearance extends ChangeNotifier {
-  GymAppearance({AppearanceMode mode = AppearanceMode.system, Color? accent})
-    : _mode = mode,
-      _accent = accent;
+  GymAppearance({
+    AppearanceMode mode = AppearanceMode.system,
+    Color? accent,
+    RemoteUi remote = RemoteUi.empty,
+  }) : _mode = mode,
+       _accent = accent,
+       _remote = remote;
 
   AppearanceMode _mode;
   Color? _accent;
+  RemoteUi _remote;
+
+  /// Settings published from the supervisor panel.
+  RemoteUi get remote => _remote;
+
+  set remote(RemoteUi value) {
+    if (identical(value, _remote)) return;
+    _remote = value;
+    notifyListeners();
+  }
 
   AppearanceMode get mode => _mode;
 
@@ -268,8 +320,11 @@ class GymAppearance extends ChangeNotifier {
       AppearanceMode.light => false,
       AppearanceMode.dark => true,
     };
-    final base = dark ? GymPalette.dark : GymPalette.light;
-    return switch (_accent) {
+    // Built-in design, then the supervisor's theme, then the studio color
+    // the trainer picked.
+    final remote = dark ? _remote.dark : _remote.light;
+    final base = (dark ? GymPalette.dark : GymPalette.light).withRemote(remote);
+    return switch (_accent ?? remote.accent) {
       final accent? => base.withAccent(accent),
       null => base,
     };
@@ -309,8 +364,10 @@ class _AppearanceScopeState extends State<AppearanceScope> {
         final palette = widget.appearance.paletteFor(
           MediaQuery.platformBrightnessOf(context),
         );
-        if (palette != _palette) {
+        final remote = widget.appearance.remote;
+        if (palette != _palette || !identical(remote, _ui)) {
           _palette = palette;
+          _ui = remote;
           // Screens read the palette through plain getters, so ask every
           // element to build again. State (forms, navigation, scroll
           // positions) is kept, as with a hot reload.
@@ -424,10 +481,7 @@ class _SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(17),
-      ),
+      decoration: BoxDecoration(color: _surface, borderRadius: _radius(17)),
       clipBehavior: Clip.antiAlias,
       child: Material(
         type: MaterialType.transparency,
@@ -582,7 +636,7 @@ class _Swatch extends StatelessWidget {
       label: name,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: _radius(16),
         child: SizedBox(
           width: 72,
           child: Column(
@@ -747,7 +801,7 @@ class _NotificationPrefsSheetState extends State<_NotificationPrefsSheet> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: _danger.withAlpha(25),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: _radius(14),
                 ),
                 child: Text(
                   'Telefonun bu uygulamanın bildirimlerini kapatmış. '

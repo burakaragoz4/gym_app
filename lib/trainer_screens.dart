@@ -16,7 +16,10 @@ TextStyle? _screenTitleStyle(BuildContext context) =>
     );
 
 /// General home headlines, mixed with ones built from the studio's data.
-const _homeTaglines = [
+List<String> get _homeTaglines =>
+    _ui.list('home_taglines', _defaultHomeTaglines);
+
+const _defaultHomeTaglines = [
   'Bugün kontrol sende.',
   'Bugün kimi güçlendiriyoruz?',
   'Her tekrar bir adım.',
@@ -589,9 +592,7 @@ class _ScheduleScreen extends StatelessWidget {
               foregroundColor: _ink,
               side: BorderSide(color: _line),
               padding: const EdgeInsets.symmetric(vertical: 15),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: _radius(16)),
             ),
           ),
           const SizedBox(height: 18),
@@ -610,7 +611,7 @@ class _ScheduleScreen extends StatelessWidget {
         if (agenda.isEmpty)
           Material(
             color: _surface,
-            borderRadius: BorderRadius.circular(17),
+            borderRadius: _radius(17),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onAddAgenda,
@@ -635,7 +636,7 @@ class _ScheduleScreen extends StatelessWidget {
           Container(
             decoration: BoxDecoration(
               color: _surface,
-              borderRadius: BorderRadius.circular(17),
+              borderRadius: _radius(17),
             ),
             clipBehavior: Clip.antiAlias,
             child: Material(
@@ -892,10 +893,7 @@ class _ProfileScreen extends StatelessWidget {
         const SizedBox(height: 18),
         Container(
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: _surface,
-            borderRadius: BorderRadius.circular(22),
-          ),
+          decoration: BoxDecoration(color: _surface, borderRadius: _radius(22)),
           child: Row(
             children: [
               _Avatar(name: studio.trainerName, size: 54, color: _lime),
@@ -970,10 +968,7 @@ class _ProfileScreen extends StatelessWidget {
         const SizedBox(height: 12),
         Container(
           margin: const EdgeInsets.only(bottom: 9),
-          decoration: BoxDecoration(
-            color: _surface,
-            borderRadius: BorderRadius.circular(17),
-          ),
+          decoration: BoxDecoration(color: _surface, borderRadius: _radius(17)),
           clipBehavior: Clip.antiAlias,
           child: Material(
             type: MaterialType.transparency,
@@ -1033,9 +1028,7 @@ class _ProfileScreen extends StatelessWidget {
               side: BorderSide(color: _line),
               backgroundColor: _surface,
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(15),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: _radius(15)),
             ),
           ),
         ],
@@ -1138,7 +1131,7 @@ class _MemberDetailScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   color: _surface,
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: _radius(22),
                 ),
                 child: Row(
                   children: [
@@ -1342,9 +1335,7 @@ class _MemberOverview extends StatelessWidget {
             backgroundColor: _ink,
             foregroundColor: _onInk,
             padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: _radius(15)),
           ),
         ),
         const SizedBox(height: 22),
@@ -1417,9 +1408,7 @@ class _MeasurementsTab extends StatelessWidget {
               backgroundColor: _ink,
               foregroundColor: _onInk,
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(15),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: _radius(15)),
             ),
           ),
         if (bmi != null) ...[
@@ -1487,10 +1476,7 @@ class _MeasurementCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(15, 8, 4, 14),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(17),
-      ),
+      decoration: BoxDecoration(color: _surface, borderRadius: _radius(17)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1530,7 +1516,7 @@ class _MeasurementCard extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: _canvas,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: _radius(12),
                   ),
                   child: Text.rich(
                     TextSpan(
@@ -1579,7 +1565,7 @@ class _TodayHero extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: _forest,
-      borderRadius: BorderRadius.circular(26),
+      borderRadius: _radius(26),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -1619,7 +1605,7 @@ class _TodayHero extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(99),
+                        borderRadius: _radius(99),
                       ),
                       child: Text(
                         'BUGÜNÜN ÖZETİ',
@@ -1693,7 +1679,7 @@ class _MetricCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: _surface,
-      borderRadius: BorderRadius.circular(19),
+      borderRadius: _radius(19),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -1707,7 +1693,7 @@ class _MetricCard extends StatelessWidget {
                 height: 31,
                 decoration: BoxDecoration(
                   color: tint,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: _radius(10),
                 ),
                 child: Icon(icon, size: 17, color: _ink),
               ),
@@ -1768,7 +1754,7 @@ class _AppointmentCard extends StatelessWidget {
       opacity: dimmed ? 0.55 : 1,
       child: Material(
         color: _surface,
-        borderRadius: BorderRadius.circular(19),
+        borderRadius: _radius(19),
         child: InkWell(
           onTap: () => _showAppointmentDetails(
             context,
@@ -1777,7 +1763,7 @@ class _AppointmentCard extends StatelessWidget {
             onDelete: onDelete,
             deleteLabel: deleteLabel,
           ),
-          borderRadius: BorderRadius.circular(19),
+          borderRadius: _radius(19),
           child: Padding(
             padding: const EdgeInsets.all(15),
             child: Row(
@@ -1787,7 +1773,7 @@ class _AppointmentCard extends StatelessWidget {
                   height: 48,
                   decoration: BoxDecoration(
                     color: appointment.color,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: _radius(8),
                   ),
                 ),
                 const SizedBox(width: 13),
@@ -1873,7 +1859,7 @@ class _DayChip extends StatelessWidget {
           ? _surface.withValues(alpha: 0.45)
           : _surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: _radius(16),
         side: isToday && !selected
             ? BorderSide(color: _ink, width: 1.4)
             : BorderSide.none,
@@ -1932,10 +1918,7 @@ class _EmptyScheduleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(19),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(20),
-      ),
+      decoration: BoxDecoration(color: _surface, borderRadius: _radius(20)),
       child: Column(
         children: [
           Container(
@@ -1991,10 +1974,7 @@ class _EmptyMembersCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(19),
-      ),
+      decoration: BoxDecoration(color: _surface, borderRadius: _radius(19)),
       child: Column(
         children: [
           Icon(Icons.person_search_rounded, color: _muted, size: 30),
@@ -2170,7 +2150,7 @@ class _WorkoutTab extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 14),
             decoration: BoxDecoration(
               color: _surface,
-              borderRadius: BorderRadius.circular(19),
+              borderRadius: _radius(19),
             ),
             child: Column(
               children: [
@@ -2212,9 +2192,7 @@ class _WorkoutTab extends StatelessWidget {
             backgroundColor: _ink,
             foregroundColor: _onInk,
             padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: _radius(15)),
           ),
         ),
       ],
@@ -2243,10 +2221,7 @@ class _WorkoutDayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(19),
-      ),
+      decoration: BoxDecoration(color: _surface, borderRadius: _radius(19)),
       clipBehavior: Clip.antiAlias,
       child: Material(
         type: MaterialType.transparency,
@@ -2262,7 +2237,7 @@ class _WorkoutDayCard extends StatelessWidget {
                     height: 34,
                     decoration: BoxDecoration(
                       color: _lime,
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: _radius(11),
                     ),
                     child: Icon(
                       Icons.fitness_center_rounded,
@@ -2519,7 +2494,7 @@ class _NutritionTab extends StatelessWidget {
       children: [
         Material(
           color: hasNotes ? _tintOrange : _surface,
-          borderRadius: BorderRadius.circular(17),
+          borderRadius: _radius(17),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _editNotes(context),
@@ -2569,7 +2544,7 @@ class _NutritionTab extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 14),
             decoration: BoxDecoration(
               color: _surface,
-              borderRadius: BorderRadius.circular(19),
+              borderRadius: _radius(19),
             ),
             child: Column(
               children: [
@@ -2609,9 +2584,7 @@ class _NutritionTab extends StatelessWidget {
             backgroundColor: _ink,
             foregroundColor: _onInk,
             padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: _radius(15)),
           ),
         ),
         if (member.diet.isNotEmpty) ...[
@@ -2657,10 +2630,7 @@ class _DietDayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(19),
-      ),
+      decoration: BoxDecoration(color: _surface, borderRadius: _radius(19)),
       clipBehavior: Clip.antiAlias,
       child: Material(
         type: MaterialType.transparency,
@@ -2676,7 +2646,7 @@ class _DietDayCard extends StatelessWidget {
                     height: 34,
                     decoration: BoxDecoration(
                       color: _lime,
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: _radius(11),
                     ),
                     child: Icon(
                       Icons.restaurant_menu_rounded,
@@ -2821,9 +2791,7 @@ class _AgendaRow extends StatelessWidget {
               value: item.done,
               onChanged: (_) => onToggle(),
               activeColor: _ink,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(5),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: _radius(5)),
             ),
             Expanded(
               child: Padding(
@@ -2878,7 +2846,7 @@ class _RequestsBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: _surface,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: _radius(18),
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         onTap: onTap,
@@ -2933,10 +2901,7 @@ class _MonthGrid extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(20),
-      ),
+      decoration: BoxDecoration(color: _surface, borderRadius: _radius(20)),
       child: Column(
         children: [
           Row(
@@ -3022,7 +2987,7 @@ class _MonthDay extends StatelessWidget {
       child: Material(
         color: selected ? _ink : Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: _radius(12),
           side: isToday && !selected
               ? BorderSide(color: _ink, width: 1.4)
               : BorderSide.none,
@@ -3059,7 +3024,7 @@ class _MonthDay extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     decoration: BoxDecoration(
                       color: selected ? _accentOnInk : _success,
-                      borderRadius: BorderRadius.circular(7),
+                      borderRadius: _radius(7),
                     ),
                     alignment: Alignment.center,
                     child: Text(

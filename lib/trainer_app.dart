@@ -14,6 +14,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'demo_api.dart';
 import 'push_notifications.dart';
+import 'remote_ui.dart';
+
+export 'remote_ui.dart' show RemoteUi;
 
 part 'app_lock.dart';
 part 'design.dart';
@@ -35,10 +38,7 @@ class _BrandHeader extends StatelessWidget {
         Container(
           width: 42,
           height: 42,
-          decoration: BoxDecoration(
-            color: _ink,
-            borderRadius: BorderRadius.circular(14),
-          ),
+          decoration: BoxDecoration(color: _ink, borderRadius: _radius(14)),
           child: Icon(
             Icons.fitness_center_rounded,
             color: _accentOnInk,
@@ -94,10 +94,10 @@ class _QuickAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: _surface,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: _radius(18),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: _radius(18),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 13, 8, 12),
           child: Column(
@@ -173,10 +173,7 @@ class _SessionSectionCard extends StatelessWidget {
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: _canvas,
-        borderRadius: BorderRadius.circular(18),
-      ),
+      decoration: BoxDecoration(color: _canvas, borderRadius: _radius(18)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -187,7 +184,7 @@ class _SessionSectionCard extends StatelessWidget {
                 height: 32,
                 decoration: BoxDecoration(
                   color: _lime,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: _radius(10),
                 ),
                 child: Icon(section.icon, color: _onAccent, size: 17),
               ),
@@ -264,10 +261,10 @@ class _MemberRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 9),
       child: Material(
         color: _surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: _radius(18),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: _radius(18),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
@@ -353,7 +350,7 @@ class _StatusBadge extends StatelessWidget {
           'Pasif' => _line,
           _ => _tintGreen,
         },
-        borderRadius: BorderRadius.circular(99),
+        borderRadius: _radius(99),
       ),
       child: Text(
         label,
@@ -377,10 +374,7 @@ class _InfoStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: _tintGreen,
-        borderRadius: BorderRadius.circular(15),
-      ),
+      decoration: BoxDecoration(color: _tintGreen, borderRadius: _radius(15)),
       child: Row(
         children: [
           Icon(icon, size: 17, color: _ink),
@@ -417,10 +411,7 @@ class _DetailInfoCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
       padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(17),
-      ),
+      decoration: BoxDecoration(color: _surface, borderRadius: _radius(17)),
       child: Row(
         children: [
           Icon(icon, color: _ink, size: 20),

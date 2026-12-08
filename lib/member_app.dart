@@ -513,7 +513,7 @@ class _MemberPlanPage extends StatelessWidget {
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
               color: _surface,
-              borderRadius: BorderRadius.circular(19),
+              borderRadius: _radius(19),
             ),
             child: Column(
               children: [
@@ -545,7 +545,7 @@ class _NotesCard extends StatelessWidget {
     final hasNotes = notes.isNotEmpty;
     return Material(
       color: hasNotes ? _tintOrange : _surface,
-      borderRadius: BorderRadius.circular(17),
+      borderRadius: _radius(17),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -652,10 +652,7 @@ class _MemberProfile extends StatelessWidget {
         const SizedBox(height: 18),
         Container(
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: _surface,
-            borderRadius: BorderRadius.circular(22),
-          ),
+          decoration: BoxDecoration(color: _surface, borderRadius: _radius(22)),
           child: Row(
             children: [
               _Avatar(name: member.name, size: 54, color: _lime),
@@ -729,9 +726,7 @@ class _MemberProfile extends StatelessWidget {
             side: BorderSide(color: _line),
             backgroundColor: _surface,
             padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: _radius(15)),
           ),
         ),
         if (account.deleteAccount != null) ...[
@@ -864,7 +859,7 @@ class _LessonRequestCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
       decoration: BoxDecoration(
         color: _surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: _radius(18),
         border: Border.all(color: pending ? _line : _danger.withAlpha(90)),
       ),
       child: Row(

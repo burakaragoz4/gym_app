@@ -256,7 +256,7 @@ class _LockScreen extends StatelessWidget {
                 height: 72,
                 decoration: BoxDecoration(
                   color: _ink,
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: _radius(22),
                 ),
                 child: Icon(
                   Icons.lock_outline_rounded,
@@ -290,9 +290,7 @@ class _LockScreen extends StatelessWidget {
                     backgroundColor: _ink,
                     foregroundColor: _onInk,
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
-                    ),
+                    shape: RoundedRectangleBorder(borderRadius: _radius(15)),
                   ),
                 ),
               ),
@@ -343,10 +341,7 @@ class _AppLockTileState extends State<_AppLockTile> {
         final available = method != null;
         return Container(
           margin: const EdgeInsets.only(bottom: 9),
-          decoration: BoxDecoration(
-            color: _surface,
-            borderRadius: BorderRadius.circular(17),
-          ),
+          decoration: BoxDecoration(color: _surface, borderRadius: _radius(17)),
           clipBehavior: Clip.antiAlias,
           child: Material(
             type: MaterialType.transparency,

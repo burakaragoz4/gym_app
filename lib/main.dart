@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +22,7 @@ const _screenshot = String.fromEnvironment('SCREENSHOT');
 
 const _appearanceKey = 'appearance_mode';
 const _appLockKey = 'app_lock_enabled';
+const _remoteUiKey = 'remote_ui';
 const _accentKey = 'brand_accent';
 
 Future<void> main() async {
@@ -32,6 +35,8 @@ Future<void> main() async {
     ),
     // The last known studio color, so the app opens in it even offline.
     accent: colorFromHex(prefs.getString(_accentKey)),
+    // The last published supervisor settings, likewise.
+    remote: RemoteUi.fromCache(prefs.getString(_remoteUiKey)),
   );
   appearance.addListener(() {
     prefs.setString(_appearanceKey, appearance.mode.name);
@@ -49,6 +54,28 @@ Future<void> main() async {
         appearance.accent = colorFromHex(accent);
       }
     });
+  }
+  if (!demo) {
+    // Fetched now and whenever the app comes back after a while; a failed
+    // fetch keeps what the phone already has.
+    DateTime? fetchedAt;
+    Future<void> refreshRemoteUi() async {
+      final now = DateTime.now();
+      if (fetchedAt != null &&
+          now.difference(fetchedAt!) < const Duration(minutes: 5)) {
+        return;
+      }
+      fetchedAt = now;
+      final result = await RemoteUi.fetch(baseUrl: _apiBaseUrl);
+      if (result == null) return;
+      if (result.ui.version != appearance.remote.version) {
+        appearance.remote = result.ui;
+      }
+      await prefs.setString(_remoteUiKey, result.raw);
+    }
+
+    unawaited(refreshRemoteUi());
+    AppLifecycleListener(onResume: () => unawaited(refreshRemoteUi()));
   }
   if (!demo) {
     await Firebase.initializeApp(

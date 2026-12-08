@@ -185,10 +185,7 @@ class _PoseComparison extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(18),
-      ),
+      decoration: BoxDecoration(color: _surface, borderRadius: _radius(18)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -262,7 +259,7 @@ class _PhotoTile extends StatelessWidget {
         AspectRatio(
           aspectRatio: 3 / 4,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: _radius(14),
             child: Material(
               color: _canvas,
               child: InkWell(
