@@ -31,6 +31,18 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
   /// Null while unknown (an older server without requests).
   List<int>? _durations;
   String? _trainerName;
+
+  /// The trainer's exercise videos, matched to exercises by name.
+  List<ApiVideo> _videos = const [];
+
+  ApiVideo? _videoFor(String name) {
+    final key = ApiVideo.key(name);
+    for (final video in _videos) {
+      if (ApiVideo.key(video.name) == key) return video;
+    }
+    return null;
+  }
+
   bool _loading = true;
   String? _error;
   late int _tab = widget.initialTab;
@@ -95,8 +107,17 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
         });
       }
     }
-    await _loadRequests();
+    await (_loadRequests(), _loadVideos()).wait;
     if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _loadVideos() async {
+    try {
+      final videos = await widget.api.exerciseVideos();
+      if (mounted) setState(() => _videos = videos);
+    } on Object {
+      // Videos are optional; the plan shows without them.
+    }
   }
 
   Future<void> _loadRequests() async {
@@ -265,7 +286,15 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
         title: 'Antrenmanım',
         emptyIcon: Icons.fitness_center_rounded,
         emptyText: 'Antrenörün henüz bir antrenman planı atamadı.',
-        children: [for (final day in member.workout) _WorkoutDayCard(day: day)],
+        children: [
+          for (final day in member.workout)
+            _WorkoutDayCard(
+              day: day,
+              videoFor: _ui.feature('exercise_videos') ? _videoFor : null,
+              onPlay: (video) =>
+                  _playVideo(context, video, widget.api.videoSource),
+            ),
+        ],
       ),
       _MemberPlanPage(
         title: 'Beslenmem',

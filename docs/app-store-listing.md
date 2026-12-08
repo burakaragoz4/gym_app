@@ -125,6 +125,7 @@ Push notifications announce new, cancelled and upcoming lessons and lesson reque
 ```
 • Ödeme takibi: her üyeye aylık ücret belirle, aldığın ödemeleri kaydet; kalan tutar otomatik hesaplanır.
 • Bu ayın özeti: Profil'de tahsil edilen ve bekleyen tutarlar, Üyeler'de "Ödemesi eksik" filtresi.
+• Hareket videoları: antrenörün hareketlerin videosunu bir kez yükler; o hareketi alan her üye antrenman listesinde ▶ ile izler.
 • Üye silme: üyeliği biten üyeyi ve tüm verilerini kalıcı olarak silebilirsin.
 • Küçük iyileştirmeler ve hata düzeltmeleri.
 ```
@@ -132,5 +133,5 @@ Push notifications announce new, cancelled and upcoming lessons and lesson reque
 App Review note to add for 1.3:
 
 ```
-Version 1.3 adds payment bookkeeping for trainers (no in-app purchases, no payment processing): in the trainer demo open a member → "Ödemeler" to set a monthly fee and record payments. Members never see this data.
+Version 1.3 adds payment bookkeeping for trainers (no in-app purchases, no payment processing): in the trainer demo open a member → "Ödemeler" to set a monthly fee and record payments. Members never see this data. It also adds an exercise video library: in the trainer demo, Profil → Hareket videoları. Members watch a video by tapping ▶ next to an exercise in Antrenman.
 ```

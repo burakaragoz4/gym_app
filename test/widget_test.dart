@@ -381,6 +381,48 @@ void main() {
     );
   });
 
+  testWidgets('trainer video library feeds every member plan', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = InMemoryGymApi();
+    final dir = Directory.systemTemp.createTempSync('videos');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/bench.mp4')..writeAsBytesSync([0, 1, 2]);
+    // Real file IO runs outside the test's fake clock.
+    await tester.runAsync(() => api.uploadExerciseVideo('bench PRESS', file));
+    await tester.pumpWidget(GymApp(api: api));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Hareket videoları'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(find.text('1 video'), findsOneWidget);
+    await tester.tap(find.text('Hareket videoları'));
+    await tester.pumpAndSettle();
+    expect(find.text('bench PRESS'), findsOneWidget);
+    // Exercises in plans without a video are offered.
+    expect(find.text('Videosu olmayan hareketler'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Lat pulldown'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Bench press'), findsNothing);
+
+    await tester.tap(find.widgetWithText(ActionChip, 'Lat pulldown'));
+    await tester.pumpAndSettle();
+    expect(find.text('Video çek'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      'Lat pulldown',
+    );
+  });
+
   testWidgets('a plank is added as a timed exercise', (
     WidgetTester tester,
   ) async {

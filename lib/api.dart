@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show File;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -323,6 +324,50 @@ class ApiLesson {
   final String? workoutDayTitle;
 }
 
+/// A video in the trainer's exercise library.
+class ApiVideo {
+  const ApiVideo({
+    required this.id,
+    required this.name,
+    required this.sizeBytes,
+  });
+
+  factory ApiVideo.fromJson(Map<String, dynamic> json) => ApiVideo(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    sizeBytes: (json['size_bytes'] as num).toInt(),
+  );
+
+  final String id;
+  final String name;
+  final int sizeBytes;
+
+  /// The name folded the way the server matches it: lowercase, Turkish
+  /// letters as ASCII, single spaces.
+  static String key(String name) {
+    const fold = {
+      'İ': 'i',
+      'I': 'i',
+      'ı': 'i',
+      'Ş': 's',
+      'ş': 's',
+      'Ğ': 'g',
+      'ğ': 'g',
+      'Ü': 'u',
+      'ü': 'u',
+      'Ö': 'o',
+      'ö': 'o',
+      'Ç': 'c',
+      'ç': 'c',
+    };
+    final folded = name.split('').map((c) => fold[c] ?? c).join().toLowerCase();
+    return folded.trim().split(RegExp(r'\s+')).join(' ');
+  }
+}
+
+/// Where a video can be played from.
+typedef VideoSource = ({Uri url, Map<String, String> headers});
+
 class ApiPayment {
   const ApiPayment({
     required this.id,
@@ -566,6 +611,16 @@ abstract class GymApi {
     required String status,
   });
 
+  /// Uploads an MP4; one with the same name is replaced. [onProgress]
+  /// receives 0..1.
+  Future<ApiVideo> uploadExerciseVideo(
+    String name,
+    File file, {
+    void Function(double progress)? onProgress,
+  });
+
+  Future<void> deleteExerciseVideo(String id);
+
   /// Deletes the member with everything attached, and their app account.
   Future<void> deleteMember(String id);
 
@@ -701,6 +756,12 @@ abstract class GymApi {
   /// The trainer's own display name ("Antrenör" until set).
   Future<String> trainerName();
 
+  /// The exercise video library, by name.
+  Future<List<ApiVideo>> exerciseVideos();
+
+  /// Where to stream [video] from, with any headers the request needs.
+  Future<VideoSource> videoSource(ApiVideo video);
+
   Future<ApiNotificationPrefs> notificationPrefs();
 
   Future<ApiNotificationPrefs> setNotificationPrefs(ApiNotificationPrefs prefs);
@@ -758,6 +819,12 @@ abstract class MemberApi {
 
   /// The studio trainer's display name.
   Future<String> trainerName();
+
+  /// The exercise video library, by name.
+  Future<List<ApiVideo>> exerciseVideos();
+
+  /// Where to stream [video] from, with any headers the request needs.
+  Future<VideoSource> videoSource(ApiVideo video);
 
   Future<ApiNotificationPrefs> notificationPrefs();
 
@@ -1434,6 +1501,87 @@ class HttpGymApi implements GymApi, MemberApi {
     await _send('PUT', '/v1/me/notification-preferences', body: prefs.toJson())
         as Map<String, dynamic>,
   );
+
+  @override
+  Future<List<ApiVideo>> exerciseVideos() async => [
+    for (final item
+        in await _send('GET', '/v1/exercise-videos') as List<dynamic>)
+      ApiVideo.fromJson(item as Map<String, dynamic>),
+  ];
+
+  @override
+  Future<VideoSource> videoSource(ApiVideo video) async {
+    final token = await _token();
+    return (
+      url: Uri.parse('$_baseUrl/v1/exercise-videos/${video.id}/file'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+  }
+
+  @override
+  Future<ApiVideo> uploadExerciseVideo(
+    String name,
+    File file, {
+    void Function(double progress)? onProgress,
+  }) async {
+    Future<http.Response> attempt({required bool refresh}) async {
+      final token = await _token(refresh: refresh);
+      final length = await file.length();
+      final request =
+          http.StreamedRequest(
+              'POST',
+              Uri.parse(
+                '$_baseUrl/v1/exercise-videos',
+              ).replace(queryParameters: {'name': name}),
+            )
+            ..headers['Authorization'] = 'Bearer $token'
+            ..headers['Content-Type'] = 'video/mp4'
+            ..contentLength = length;
+      var sent = 0;
+      file.openRead().listen(
+        (chunk) {
+          sent += chunk.length;
+          request.sink.add(chunk);
+          onProgress?.call(length == 0 ? 1 : sent / length);
+        },
+        onDone: request.sink.close,
+        onError: request.sink.addError,
+        cancelOnError: true,
+      );
+      return http.Response.fromStream(
+        await _client.send(request).timeout(const Duration(minutes: 10)),
+      );
+    }
+
+    http.Response response;
+    try {
+      response = await attempt(refresh: false);
+      if (response.statusCode == 401) response = await attempt(refresh: true);
+    } on Exception {
+      throw const ApiException(
+        'network',
+        'Video yüklenemedi. Bağlantını kontrol edip tekrar dene.',
+      );
+    }
+    final text = utf8.decode(response.bodyBytes, allowMalformed: true);
+    if (response.statusCode != 201) {
+      var message = 'Video yüklenemedi (${response.statusCode}).';
+      try {
+        message =
+            ((jsonDecode(text) as Map<String, dynamic>)['error']
+                    as Map<String, dynamic>)['message']
+                as String;
+      } on Object {
+        // Not the API's error format.
+      }
+      throw ApiException('upload_failed', message);
+    }
+    return ApiVideo.fromJson(jsonDecode(text) as Map<String, dynamic>);
+  }
+
+  @override
+  Future<void> deleteExerciseVideo(String id) =>
+      _send('DELETE', '/v1/exercise-videos/$id');
 
   static String _month(DateTime month) =>
       '${month.year.toString().padLeft(4, '0')}-'

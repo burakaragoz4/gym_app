@@ -1,3 +1,4 @@
+import 'dart:io' show File;
 import 'dart:typed_data';
 import 'api.dart';
 
@@ -717,6 +718,44 @@ class InMemoryGymApi implements GymApi, MemberApi {
       _trainerName = name.trim().split(RegExp(r'\s+')).join(' ');
 
   final List<ApiLessonRequest> _requests = [];
+
+  final Map<String, ({ApiVideo video, File file})> _videos = {};
+
+  @override
+  Future<List<ApiVideo>> exerciseVideos() async =>
+      [for (final entry in _videos.values) entry.video]
+        ..sort((a, b) => ApiVideo.key(a.name).compareTo(ApiVideo.key(b.name)));
+
+  @override
+  Future<VideoSource> videoSource(ApiVideo video) async => (
+    url: Uri.file(_videos[video.id]!.file.path),
+    headers: const <String, String>{},
+  );
+
+  @override
+  Future<ApiVideo> uploadExerciseVideo(
+    String name,
+    File file, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final clean = name.trim().split(RegExp(r'\s+')).join(' ');
+    _videos.removeWhere(
+      (_, entry) => ApiVideo.key(entry.video.name) == ApiVideo.key(clean),
+    );
+    final video = ApiVideo(
+      id: _id('v'),
+      name: clean,
+      sizeBytes: await file.length(),
+    );
+    _videos[video.id] = (video: video, file: file);
+    onProgress?.call(1);
+    return video;
+  }
+
+  @override
+  Future<void> deleteExerciseVideo(String id) async {
+    if (_videos.remove(id) == null) throw _notFound;
+  }
 
   final Map<String, int> _fees = {};
   final List<({String memberId, ApiPayment payment})> _payments = [];

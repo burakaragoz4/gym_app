@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 import 'dart:typed_data';
 
 import 'package:app_links/app_links.dart';
@@ -11,6 +11,8 @@ import 'package:local_auth/local_auth.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_compress/video_compress.dart';
+import 'package:video_player/video_player.dart';
 
 import 'api.dart';
 import 'demo_api.dart';
@@ -23,6 +25,7 @@ part 'app_lock.dart';
 part 'design.dart';
 part 'member_app.dart';
 part 'payments.dart';
+part 'exercise_videos.dart';
 part 'progress_photos.dart';
 part 'remote_blocks.dart';
 part 'trainer_auth.dart';
@@ -986,6 +989,60 @@ class _Studio extends ChangeNotifier {
   String? get trainerFirstName =>
       trainerName == 'Antrenör' ? null : trainerName.split(' ').first;
 
+  /// The exercise video library, by name.
+  List<ApiVideo> videos = const [];
+
+  /// The video for an exercise named [name], if any.
+  ApiVideo? videoFor(String name) {
+    final key = ApiVideo.key(name);
+    for (final video in videos) {
+      if (ApiVideo.key(video.name) == key) return video;
+    }
+    return null;
+  }
+
+  /// Exercise names in members' plans with no video yet.
+  List<String> exercisesWithoutVideo() {
+    final seen = <String>{};
+    final names = <String>[];
+    for (final member in members) {
+      for (final day in member.workout) {
+        for (final exercise in day.exercises) {
+          final key = ApiVideo.key(exercise.name);
+          if (videoFor(exercise.name) == null && seen.add(key)) {
+            names.add(exercise.name);
+          }
+        }
+      }
+    }
+    return names..sort();
+  }
+
+  Future<void> refreshVideos() async {
+    try {
+      videos = await _api.exerciseVideos();
+      notifyListeners();
+    } on ApiException {
+      // An older server without videos.
+    }
+  }
+
+  Future<void> uploadVideo(
+    String name,
+    File file, {
+    required void Function(double) onProgress,
+  }) async {
+    await _api.uploadExerciseVideo(name, file, onProgress: onProgress);
+    await refreshVideos();
+  }
+
+  Future<void> deleteVideo(ApiVideo video) async {
+    await _api.deleteExerciseVideo(video.id);
+    await refreshVideos();
+  }
+
+  Future<VideoSource> videoSource(ApiVideo video) => _api.videoSource(video);
+
   /// This month's fees and payments; empty until loaded.
   ApiPaymentSummary payments = ApiPaymentSummary.empty;
 
@@ -1079,6 +1136,11 @@ class _Studio extends ChangeNotifier {
         // An older server without the setting: keep the defaults.
       }
       await _loadRequests();
+      try {
+        videos = await _api.exerciseVideos();
+      } on ApiException {
+        // An older server without videos.
+      }
       if (_ui.feature('payments')) {
         try {
           payments = await _api.paymentSummary(DateTime.now());
@@ -1813,6 +1875,11 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
               onEditDurations: _editLessonDurations,
               onEditName: _editName,
               onOpenUnpaid: () => _openMembers(_filterUnpaid),
+              onOpenVideos: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => _VideoLibraryScreen(studio: _studio),
+                ),
+              ),
               onEditNotifications: () => _showNotificationPrefs(
                 context,
                 load: widget.api.notificationPrefs,

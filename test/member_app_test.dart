@@ -18,6 +18,17 @@ class _FakeMemberApi implements MemberApi {
   @override
   Future<String> trainerName() async => 'Ahmet Yücel';
 
+  List<ApiVideo> videos = [];
+
+  @override
+  Future<List<ApiVideo>> exerciseVideos() async => videos;
+
+  @override
+  Future<VideoSource> videoSource(ApiVideo video) async => (
+    url: Uri.parse('https://example.test/${video.id}.mp4'),
+    headers: const <String, String>{},
+  );
+
   var prefs = const ApiNotificationPrefs(
     lessonUpdates: true,
     reminders: true,
@@ -379,5 +390,49 @@ void main() {
     expect(find.text('Gelişim fotoğrafları'), findsOneWidget);
     expect(find.text('+ Fotoğraf'), findsNothing);
     expect(find.text('Henüz fotoğraf yok'), findsOneWidget);
+  });
+
+  testWidgets('member sees a play button where the trainer added a video', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // Matched by name, ignoring case and Turkish letters.
+    final api = _FakeMemberApi()
+      ..videos = [const ApiVideo(id: 'v1', name: 'GOGUS PRESS', sizeBytes: 1)];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MemberApp(
+          api: api,
+          account: SignedInAccount(email: 'musab@example.com', signOut: () {}),
+          initialTab: 1,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Göğüs press'), findsOneWidget);
+    expect(find.byTooltip('Videoyu izle'), findsOneWidget);
+  });
+
+  testWidgets('no play button without a matching video', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FakeMemberApi()
+      ..videos = [const ApiVideo(id: 'v1', name: 'Squat', sizeBytes: 1)];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MemberApp(
+          api: api,
+          account: SignedInAccount(email: 'musab@example.com', signOut: () {}),
+          initialTab: 1,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Videoyu izle'), findsNothing);
   });
 }

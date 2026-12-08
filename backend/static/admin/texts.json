@@ -18,8 +18,20 @@
   "placeholders": []
  },
  {
+  "key": "common.close",
+  "default": "Kapat",
+  "group": "common",
+  "placeholders": []
+ },
+ {
   "key": "common.delete",
   "default": "Sil",
+  "group": "common",
+  "placeholders": []
+ },
+ {
+  "key": "common.retry",
+  "default": "Tekrar dene",
   "group": "common",
   "placeholders": []
  },
@@ -537,6 +549,102 @@
   "key": "trainer.home.today.title",
   "default": "Bugünün programı",
   "group": "trainer",
+  "placeholders": []
+ },
+ {
+  "key": "videos.actions",
+  "default": "Video işlemleri",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.add",
+  "default": "Video ekle",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.compressing",
+  "default": "Video küçültülüyor…",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.empty_title",
+  "default": "Henüz video yok",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.gallery",
+  "default": "Galeriden",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.name",
+  "default": "Hareket adı",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.name_required",
+  "default": "Hareketin adını yaz.",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.play_failed",
+  "default": "Video oynatılamadı.",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.prepare_failed",
+  "default": "Video hazırlanamadı.",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.record",
+  "default": "Video çek",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.replace",
+  "default": "Yeni video ile değiştir",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.suggestions",
+  "default": "Planlarda olup videosu olmayanlar",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.title",
+  "default": "Hareket videoları",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.too_long",
+  "default": "Video en fazla 3 dakika olabilir.",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.uploading",
+  "default": "Yükleniyor…",
+  "group": "videos",
+  "placeholders": []
+ },
+ {
+  "key": "videos.watch",
+  "default": "Videoyu izle",
+  "group": "videos",
   "placeholders": []
  }
 ]

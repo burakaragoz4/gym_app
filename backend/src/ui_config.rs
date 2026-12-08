@@ -273,6 +273,7 @@ pub const FEATURES: &[&str] = &[
     "member_nutrition_notes",
     "trainer_demo",
     "payments",
+    "exercise_videos",
 ];
 
 // ------------------------------------------------------------ validation

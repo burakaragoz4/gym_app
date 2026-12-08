@@ -927,6 +927,7 @@ class _ProfileScreen extends StatelessWidget {
     required this.onEditName,
     required this.onEditNotifications,
     required this.onOpenUnpaid,
+    required this.onOpenVideos,
     this.account,
   });
 
@@ -938,6 +939,7 @@ class _ProfileScreen extends StatelessWidget {
 
   /// Shows the members who still owe this month.
   final VoidCallback onOpenUnpaid;
+  final VoidCallback onOpenVideos;
   final SignedInAccount? account;
 
   Future<void> _editBrandColor(BuildContext context) async {
@@ -1101,6 +1103,21 @@ class _ProfileScreen extends StatelessWidget {
             ),
           ),
         ),
+        if (_ui.feature('exercise_videos'))
+          _SettingsTile(
+            icon: Icons.ondemand_video_rounded,
+            title: _t('videos.title', 'Hareket videoları'),
+            subtitle: studio.videos.isEmpty
+                ? _t(
+                    'videos.tile_empty',
+                    'Üyelerin hareketleri videodan izlesin',
+                  )
+                : _t(
+                    'videos.tile_count',
+                    '{count} video',
+                  ).replaceAll('{count}', '${studio.videos.length}'),
+            onTap: onOpenVideos,
+          ),
         _SettingsTile(
           icon: Icons.timer_outlined,
           title: _t('profile.lesson_durations', 'Ders süreleri'),
@@ -2343,6 +2360,8 @@ class _WorkoutTab extends StatelessWidget {
               onRemoveExercise: (item) => _removeExercise(context, day, item),
               onRemoveDay: () => _removeDay(context, day),
               onRenameDay: () => _renameDay(context, day),
+              videoFor: _ui.feature('exercise_videos') ? studio.videoFor : null,
+              onPlay: (video) => _playVideo(context, video, studio.videoSource),
             ),
         FilledButton.icon(
           onPressed: () => _addDay(context),
@@ -2368,8 +2387,13 @@ class _WorkoutDayCard extends StatelessWidget {
     this.onRemoveExercise,
     this.onRemoveDay,
     this.onRenameDay,
+    this.videoFor,
+    this.onPlay,
   });
 
+  /// The library video for an exercise, if any; shown with a play button.
+  final ApiVideo? Function(String exerciseName)? videoFor;
+  final ValueChanged<ApiVideo>? onPlay;
   final VoidCallback? onRenameDay;
   final _WorkoutDay day;
   final VoidCallback? onAddExercise;
@@ -2481,6 +2505,19 @@ class _WorkoutDayCard extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if ((videoFor?.call(exercise.name), onPlay) case (
+                        final video?,
+                        final play?,
+                      ))
+                        IconButton(
+                          onPressed: () => play(video),
+                          tooltip: _t('videos.watch', 'Videoyu izle'),
+                          icon: Icon(
+                            Icons.play_circle_fill_rounded,
+                            color: _ink,
+                            size: 28,
+                          ),
+                        ),
                       if (onEditExercise != null)
                         IconButton(
                           onPressed: () => onEditExercise!(exercise),
