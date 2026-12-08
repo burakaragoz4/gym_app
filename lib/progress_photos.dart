@@ -33,7 +33,11 @@ class _ProgressPhotosState extends State<_ProgressPhotos> {
   late Future<List<ApiPhoto>> _photos = widget.load();
   bool _uploading = false;
 
-  void _reload() => setState(() => _photos = widget.load());
+  void _reload() {
+    setState(() {
+      _photos = widget.load();
+    });
+  }
 
   Future<void> _add() async {
     final upload = widget.upload;

@@ -16,10 +16,7 @@ Future<GymAppearance> pumpTrainer(
   tester.view.physicalSize = const Size(393, 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final appearance = GymAppearance(
-    mode: AppearanceMode.light,
-    remote: remote,
-  );
+  final appearance = GymAppearance(mode: AppearanceMode.light, remote: remote);
   await tester.pumpWidget(
     GymApp(api: InMemoryGymApi(), appearance: appearance, build: build),
   );

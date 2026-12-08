@@ -70,6 +70,7 @@ Tracking: **No** (the app does not track users). For every data type below choos
 | Health & Fitness | Fitness | Training plans and lessons |
 | User Content | Other User Content | Nutrition notes, lesson request notes |
 | Identifiers | Device ID | Push notification token |
+| Financial Info | Other Financial Info | Monthly fee and payments the trainer records (from 1.3) |
 | User Content | Photos or Videos | Progress photos of the member, taken by the trainer (from 1.1) |
 
 Everything else (location, contacts, photos, browsing, purchases, usage data, diagnostics, advertising data): **not collected**.
@@ -117,4 +118,19 @@ Push notifications announce new, cancelled and upcoming lessons and lesson reque
 • Daha esnek görünüm: renkler, ana sayfa düzeni ve metinler uygulamayı güncellemeden iyileştirilebiliyor.
 • Bakım ve sürüm bildirimleri: bakım çalışmalarında ve önemli güncellemelerde uygulama içinden bilgilendirilirsiniz.
 • Küçük iyileştirmeler ve hata düzeltmeleri.
+```
+
+## Version 1.3 — What's New
+
+```
+• Ödeme takibi: her üyeye aylık ücret belirle, aldığın ödemeleri kaydet; kalan tutar otomatik hesaplanır.
+• Bu ayın özeti: Profil'de tahsil edilen ve bekleyen tutarlar, Üyeler'de "Ödemesi eksik" filtresi.
+• Üye silme: üyeliği biten üyeyi ve tüm verilerini kalıcı olarak silebilirsin.
+• Küçük iyileştirmeler ve hata düzeltmeleri.
+```
+
+App Review note to add for 1.3:
+
+```
+Version 1.3 adds payment bookkeeping for trainers (no in-app purchases, no payment processing): in the trainer demo open a member → "Ödemeler" to set a monthly fee and record payments. Members never see this data.
 ```

@@ -74,9 +74,7 @@ void main() {
     ]);
     expect(ui.order('member_home', ['hero']), ['hero']);
     expect(ui.list('exercise_suggestions', []), ['Squat', 'Deadlift']);
-    expect(ui.lessonTypes, [
-      (name: 'Pilates', color: const Color(0xFFB88CC4)),
-    ]);
+    expect(ui.lessonTypes, [(name: 'Pilates', color: const Color(0xFFB88CC4))]);
     expect(ui.feature('progress_photos'), isFalse);
     expect(ui.feature('lesson_requests'), isTrue);
     expect(ui.app.minBuild, 9);
@@ -99,7 +97,13 @@ void main() {
   });
 
   test('anything unexpected means the built-in design', () {
-    for (final bad in [null, 'x', 42, <String, Object?>{}, {'config': 'x'}]) {
+    for (final bad in [
+      null,
+      'x',
+      42,
+      <String, Object?>{},
+      {'config': 'x'},
+    ]) {
       final ui = RemoteUi.fromJson(bad);
       expect(ui.version, 0);
       expect(ui.text('a', 'b'), 'b');

@@ -12,6 +12,24 @@
   "placeholders": []
  },
  {
+  "key": "common.cancel",
+  "default": "Vazgeç",
+  "group": "common",
+  "placeholders": []
+ },
+ {
+  "key": "common.delete",
+  "default": "Sil",
+  "group": "common",
+  "placeholders": []
+ },
+ {
+  "key": "common.save",
+  "default": "Kaydet",
+  "group": "common",
+  "placeholders": []
+ },
+ {
   "key": "common.see_all",
   "default": "Tümünü gör",
   "group": "common",
@@ -57,6 +75,18 @@
   "key": "measurements.history",
   "default": "Ölçüm geçmişi",
   "group": "measurements",
+  "placeholders": []
+ },
+ {
+  "key": "member.delete.button",
+  "default": "Kalıcı olarak sil",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.delete.menu",
+  "default": "Üyeyi sil",
+  "group": "member",
   "placeholders": []
  },
  {
@@ -189,6 +219,174 @@
   "key": "nav.schedule",
   "default": "Program",
   "group": "nav",
+  "placeholders": []
+ },
+ {
+  "key": "payments.add",
+  "default": "Ödeme ekle",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.all_paid",
+  "default": "Bu ay herkes ödedi. 🎉",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.amount",
+  "default": "Tutar",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.amount_invalid",
+  "default": "Geçerli bir tutar gir.",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.collected",
+  "default": "Tahsil edilen",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.date",
+  "default": "Tarih",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.delete",
+  "default": "Ödemeyi sil",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.delete_title",
+  "default": "Ödeme silinsin mi?",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.due",
+  "default": "Kalan",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.edit_fee",
+  "default": "Ücreti değiştir",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.empty_title",
+  "default": "Ödeme yok",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.fee",
+  "default": "Aylık ücret",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.fee_removed",
+  "default": "Aylık ücret kaldırıldı.",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.fee_saved",
+  "default": "Aylık ücret kaydedildi.",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.history",
+  "default": "Bu ayki ödemeler",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.load_failed",
+  "default": "Ödemeler yüklenemedi",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.monthly_amount",
+  "default": "Aylık tutar",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.next_month",
+  "default": "Sonraki ay",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.note",
+  "default": "Not (isteğe bağlı)",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.note_hint",
+  "default": "Örn. Ocak ayı peşin",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.outstanding",
+  "default": "Bekleyen",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.overview_title",
+  "default": "Ödemeler",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.paid",
+  "default": "Ödenen",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.paid_in_full",
+  "default": "Bu ayın ödemesi tamamlandı. ✅",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.previous_month",
+  "default": "Önceki ay",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.remove_fee",
+  "default": "Ücreti kaldır",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.set_fee",
+  "default": "Aylık ücret belirle",
+  "group": "payments",
+  "placeholders": []
+ },
+ {
+  "key": "payments.tab",
+  "default": "Ödemeler",
+  "group": "payments",
   "placeholders": []
  },
  {

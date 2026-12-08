@@ -22,6 +22,7 @@ export 'remote_ui.dart' show RemoteUi;
 part 'app_lock.dart';
 part 'design.dart';
 part 'member_app.dart';
+part 'payments.dart';
 part 'progress_photos.dart';
 part 'remote_blocks.dart';
 part 'trainer_auth.dart';
@@ -564,7 +565,45 @@ Future<T?> _showFormSheet<T>(BuildContext context, Widget sheet) {
 }
 
 const _statusLabels = {'new': 'Yeni', 'active': 'Aktif', 'passive': 'Pasif'};
-const _memberFilters = [_filterAll, 'Aktif', 'Yeni', 'Pasif'];
+const _filterUnpaid = 'Ödemesi eksik';
+
+List<String> get _memberFilters => [
+  _filterAll,
+  'Aktif',
+  'Yeni',
+  'Pasif',
+  if (_ui.feature('payments')) _filterUnpaid,
+];
+
+/// Turkish money: "4.000 ₺", "1.500,50 ₺".
+String _money(int cents) {
+  final negative = cents < 0;
+  final abs = cents.abs();
+  final lira = (abs ~/ 100).toString();
+  final grouped = StringBuffer();
+  for (var i = 0; i < lira.length; i++) {
+    if (i > 0 && (lira.length - i) % 3 == 0) grouped.write('.');
+    grouped.write(lira[i]);
+  }
+  final kurus = abs % 100;
+  final decimals = kurus == 0 ? '' : ',${kurus.toString().padLeft(2, '0')}';
+  return '${negative ? '-' : ''}$grouped$decimals ₺';
+}
+
+/// Reads "1500", "1.500", "1.500,50", "1500,5" or "1500.50" as kuruş;
+/// null when it is not an amount.
+int? _parseMoney(String input) {
+  var text = input.replaceAll(RegExp(r'[\s₺TLtl]'), '');
+  if (text.isEmpty) return null;
+  if (text.contains(',')) {
+    text = text.replaceAll('.', '').replaceAll(',', '.');
+  } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(text)) {
+    text = text.replaceAll('.', '');
+  }
+  final value = double.tryParse(text);
+  if (value == null || value < 0 || value > 1000000) return null;
+  return (value * 100).round();
+}
 
 typedef _Lesson = ({DateTime day, _Appointment appointment});
 
@@ -947,6 +986,68 @@ class _Studio extends ChangeNotifier {
   String? get trainerFirstName =>
       trainerName == 'Antrenör' ? null : trainerName.split(' ').first;
 
+  /// This month's fees and payments; empty until loaded.
+  ApiPaymentSummary payments = ApiPaymentSummary.empty;
+
+  /// Members owing money this month.
+  Set<String> get unpaidMemberIds => {
+    for (final balance in payments.members)
+      if (balance.dueCents > 0) balance.memberId,
+  };
+
+  Future<void> refreshPayments() async {
+    if (!_ui.feature('payments')) return;
+    try {
+      payments = await _api.paymentSummary(DateTime.now());
+      notifyListeners();
+    } on ApiException {
+      // An older server, or offline: the overview just stays empty.
+    }
+  }
+
+  Future<ApiMemberMonth> memberPayments(_Member member, DateTime month) =>
+      _api.memberPayments(member.id, month);
+
+  Future<void> setMemberFee(_Member member, int? cents) async {
+    await _api.setMemberFee(member.id, cents);
+    await refreshPayments();
+  }
+
+  Future<void> addPayment(
+    _Member member, {
+    required DateTime paidOn,
+    required int amountCents,
+    required String note,
+  }) async {
+    await _api.addPayment(
+      member.id,
+      paidOn: paidOn,
+      amountCents: amountCents,
+      note: note,
+    );
+    await refreshPayments();
+  }
+
+  Future<void> deletePayment(ApiPayment payment) async {
+    await _api.deletePayment(payment.id);
+    await refreshPayments();
+  }
+
+  /// Deletes the member for good, with their lessons and data.
+  Future<void> deleteMember(_Member member) async {
+    await _api.deleteMember(member.id);
+    members.removeWhere((item) => item.id == member.id);
+    for (final day in _schedule.values) {
+      day.removeWhere((lesson) => lesson.memberId == member.id);
+    }
+    lessonRequests = [
+      for (final request in lessonRequests)
+        if (request.memberId != member.id) request,
+    ];
+    await refreshPayments();
+    notifyListeners();
+  }
+
   /// Lesson lengths offered when planning, in minutes.
   List<int> lessonDurations = const [30, 45, 60, 90];
 
@@ -978,6 +1079,13 @@ class _Studio extends ChangeNotifier {
         // An older server without the setting: keep the defaults.
       }
       await _loadRequests();
+      if (_ui.feature('payments')) {
+        try {
+          payments = await _api.paymentSummary(DateTime.now());
+        } on ApiException {
+          // An older server without payments.
+        }
+      }
       try {
         trainerName = await _api.trainerName();
       } on ApiException {
@@ -1704,6 +1812,7 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
               onEditHours: _editWorkingHours,
               onEditDurations: _editLessonDurations,
               onEditName: _editName,
+              onOpenUnpaid: () => _openMembers(_filterUnpaid),
               onEditNotifications: () => _showNotificationPrefs(
                 context,
                 load: widget.api.notificationPrefs,

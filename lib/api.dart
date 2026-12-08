@@ -323,6 +323,116 @@ class ApiLesson {
   final String? workoutDayTitle;
 }
 
+class ApiPayment {
+  const ApiPayment({
+    required this.id,
+    required this.paidOn,
+    required this.amountCents,
+    required this.note,
+  });
+
+  factory ApiPayment.fromJson(Map<String, dynamic> json) => ApiPayment(
+    id: json['id'] as String,
+    paidOn: DateTime.parse(json['paid_on'] as String),
+    amountCents: (json['amount_cents'] as num).toInt(),
+    note: json['note'] as String? ?? '',
+  );
+
+  final String id;
+  final DateTime paidOn;
+
+  /// Whole kuruş (1/100 TRY).
+  final int amountCents;
+  final String note;
+}
+
+/// One member's fee and payments in a month.
+class ApiMemberMonth {
+  const ApiMemberMonth({
+    required this.monthlyCents,
+    required this.paidCents,
+    required this.dueCents,
+    required this.payments,
+  });
+
+  factory ApiMemberMonth.fromJson(Map<String, dynamic> json) => ApiMemberMonth(
+    monthlyCents: (json['monthly_cents'] as num?)?.toInt(),
+    paidCents: (json['paid_cents'] as num).toInt(),
+    dueCents: (json['due_cents'] as num?)?.toInt(),
+    payments: [
+      for (final item in json['payments'] as List<dynamic>)
+        ApiPayment.fromJson(item as Map<String, dynamic>),
+    ],
+  );
+
+  /// Null when no fee is set.
+  final int? monthlyCents;
+  final int paidCents;
+
+  /// Never below zero; null without a fee.
+  final int? dueCents;
+  final List<ApiPayment> payments;
+}
+
+class ApiMemberBalance {
+  const ApiMemberBalance({
+    required this.memberId,
+    required this.fullName,
+    required this.monthlyCents,
+    required this.paidCents,
+    required this.dueCents,
+  });
+
+  factory ApiMemberBalance.fromJson(Map<String, dynamic> json) =>
+      ApiMemberBalance(
+        memberId: json['member_id'] as String,
+        fullName: json['full_name'] as String,
+        monthlyCents: (json['monthly_cents'] as num).toInt(),
+        paidCents: (json['paid_cents'] as num).toInt(),
+        dueCents: (json['due_cents'] as num).toInt(),
+      );
+
+  final String memberId;
+  final String fullName;
+  final int monthlyCents;
+  final int paidCents;
+  final int dueCents;
+}
+
+class ApiPaymentSummary {
+  const ApiPaymentSummary({
+    required this.expectedCents,
+    required this.collectedCents,
+    required this.outstandingCents,
+    required this.members,
+  });
+
+  factory ApiPaymentSummary.fromJson(Map<String, dynamic> json) =>
+      ApiPaymentSummary(
+        expectedCents: (json['expected_cents'] as num).toInt(),
+        collectedCents: (json['collected_cents'] as num).toInt(),
+        outstandingCents: (json['outstanding_cents'] as num).toInt(),
+        members: [
+          for (final item in json['members'] as List<dynamic>)
+            ApiMemberBalance.fromJson(item as Map<String, dynamic>),
+        ],
+      );
+
+  static const empty = ApiPaymentSummary(
+    expectedCents: 0,
+    collectedCents: 0,
+    outstandingCents: 0,
+    members: [],
+  );
+
+  final int expectedCents;
+  final int collectedCents;
+  final int outstandingCents;
+
+  /// Members with a fee, most owed first.
+  final List<ApiMemberBalance> members;
+}
+
 /// A progress photo of a member; the image itself is fetched separately.
 class ApiPhoto {
   const ApiPhoto({required this.id, required this.takenOn, required this.pose});
@@ -455,6 +565,26 @@ abstract class GymApi {
     required String? goal,
     required String status,
   });
+
+  /// Deletes the member with everything attached, and their app account.
+  Future<void> deleteMember(String id);
+
+  /// [month] is any day in the month.
+  Future<ApiMemberMonth> memberPayments(String memberId, DateTime month);
+
+  /// Null removes the fee.
+  Future<void> setMemberFee(String memberId, int? monthlyCents);
+
+  Future<ApiPayment> addPayment(
+    String memberId, {
+    required DateTime paidOn,
+    required int amountCents,
+    String note = '',
+  });
+
+  Future<void> deletePayment(String id);
+
+  Future<ApiPaymentSummary> paymentSummary(DateTime month);
 
   Future<ApiWorkoutDay> addWorkoutDay(String memberId, String title);
 
@@ -1304,6 +1434,66 @@ class HttpGymApi implements GymApi, MemberApi {
     await _send('PUT', '/v1/me/notification-preferences', body: prefs.toJson())
         as Map<String, dynamic>,
   );
+
+  static String _month(DateTime month) =>
+      '${month.year.toString().padLeft(4, '0')}-'
+      '${month.month.toString().padLeft(2, '0')}';
+
+  @override
+  Future<void> deleteMember(String id) => _send('DELETE', '/v1/members/$id');
+
+  @override
+  Future<ApiMemberMonth> memberPayments(
+    String memberId,
+    DateTime month,
+  ) async => ApiMemberMonth.fromJson(
+    await _send(
+          'GET',
+          '/v1/members/$memberId/payments',
+          query: {'month': _month(month)},
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<void> setMemberFee(String memberId, int? monthlyCents) => _send(
+    'PUT',
+    '/v1/members/$memberId/fee',
+    body: {'monthly_cents': monthlyCents},
+  );
+
+  @override
+  Future<ApiPayment> addPayment(
+    String memberId, {
+    required DateTime paidOn,
+    required int amountCents,
+    String note = '',
+  }) async => ApiPayment.fromJson(
+    await _send(
+          'POST',
+          '/v1/members/$memberId/payments',
+          body: {
+            'paid_on': _date(paidOn),
+            'amount_cents': amountCents,
+            'note': note,
+          },
+        )
+        as Map<String, dynamic>,
+  );
+
+  @override
+  Future<void> deletePayment(String id) => _send('DELETE', '/v1/payments/$id');
+
+  @override
+  Future<ApiPaymentSummary> paymentSummary(DateTime month) async =>
+      ApiPaymentSummary.fromJson(
+        await _send(
+              'GET',
+              '/v1/payments/summary',
+              query: {'month': _month(month)},
+            )
+            as Map<String, dynamic>,
+      );
 
   List<ApiPhoto> _photos(dynamic json) => [
     for (final item in json as List<dynamic>)

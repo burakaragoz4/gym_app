@@ -718,6 +718,106 @@ class InMemoryGymApi implements GymApi, MemberApi {
 
   final List<ApiLessonRequest> _requests = [];
 
+  final Map<String, int> _fees = {};
+  final List<({String memberId, ApiPayment payment})> _payments = [];
+
+  @override
+  Future<void> deleteMember(String id) async {
+    _member(id);
+    _members.removeWhere((member) => member.id == id);
+    _lessons.removeWhere((lesson) => lesson.memberId == id);
+    _requests.removeWhere((request) => request.memberId == id);
+    _fees.remove(id);
+    _payments.removeWhere((entry) => entry.memberId == id);
+    _photoStore.removeWhere((_, entry) => entry.memberId == id);
+  }
+
+  bool _sameMonth(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month;
+
+  @override
+  Future<ApiMemberMonth> memberPayments(String memberId, DateTime month) async {
+    _member(memberId);
+    final payments = [
+      for (final entry in _payments)
+        if (entry.memberId == memberId &&
+            _sameMonth(entry.payment.paidOn, month))
+          entry.payment,
+    ]..sort((a, b) => a.paidOn.compareTo(b.paidOn));
+    final paid = payments.fold(0, (sum, payment) => sum + payment.amountCents);
+    final fee = _fees[memberId];
+    return ApiMemberMonth(
+      monthlyCents: fee,
+      paidCents: paid,
+      dueCents: fee == null ? null : (fee - paid).clamp(0, fee),
+      payments: payments,
+    );
+  }
+
+  @override
+  Future<void> setMemberFee(String memberId, int? monthlyCents) async {
+    _member(memberId);
+    if (monthlyCents == null) {
+      _fees.remove(memberId);
+    } else {
+      _fees[memberId] = monthlyCents;
+    }
+  }
+
+  @override
+  Future<ApiPayment> addPayment(
+    String memberId, {
+    required DateTime paidOn,
+    required int amountCents,
+    String note = '',
+  }) async {
+    _member(memberId);
+    final payment = ApiPayment(
+      id: _id('pay'),
+      paidOn: paidOn,
+      amountCents: amountCents,
+      note: note.trim(),
+    );
+    _payments.add((memberId: memberId, payment: payment));
+    return payment;
+  }
+
+  @override
+  Future<void> deletePayment(String id) async {
+    final before = _payments.length;
+    _payments.removeWhere((entry) => entry.payment.id == id);
+    if (_payments.length == before) throw _notFound;
+  }
+
+  @override
+  Future<ApiPaymentSummary> paymentSummary(DateTime month) async {
+    final balances = <ApiMemberBalance>[];
+    for (final member in _members) {
+      final fee = _fees[member.id];
+      if (fee == null || member.status == 'passive') continue;
+      final month0 = await memberPayments(member.id, month);
+      balances.add(
+        ApiMemberBalance(
+          memberId: member.id,
+          fullName: member.fullName,
+          monthlyCents: fee,
+          paidCents: month0.paidCents,
+          dueCents: month0.dueCents ?? 0,
+        ),
+      );
+    }
+    balances.sort((a, b) => b.dueCents.compareTo(a.dueCents));
+    final collected = _payments
+        .where((entry) => _sameMonth(entry.payment.paidOn, month))
+        .fold(0, (sum, entry) => sum + entry.payment.amountCents);
+    return ApiPaymentSummary(
+      expectedCents: balances.fold(0, (sum, b) => sum + b.monthlyCents),
+      collectedCents: collected,
+      outstandingCents: balances.fold(0, (sum, b) => sum + b.dueCents),
+      members: balances,
+    );
+  }
+
   final Map<String, ({String memberId, ApiPhoto photo, Uint8List jpeg})>
   _photoStore = {};
 

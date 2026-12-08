@@ -294,6 +294,93 @@ void main() {
     expect(find.textContaining('4 set ×'), findsOneWidget);
   });
 
+  testWidgets('trainer tracks a member fee and payments', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = InMemoryGymApi();
+    await tester.pumpWidget(GymApp(api: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ayşe Demir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ödemeler'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Aylık ücret belirle'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '4.000');
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('4.000 ₺'), findsNWidgets(2)); // fee and due
+
+    // A partial payment of 1.500,50 TL.
+    await tester.tap(find.text('Ödeme ekle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kalan: 4.000 ₺'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '1.500,50');
+    await tester.tap(find.text('Nakit'));
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('2.499,50 ₺'), findsOneWidget);
+    expect(find.text('1.500,50 ₺'), findsWidgets);
+
+    // The rest, offered as the amount.
+    await tester.tap(find.text('Ödeme ekle'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ödemesi tamamlandı'), findsOneWidget);
+
+    final summary = await api.paymentSummary(DateTime.now());
+    expect(summary.collectedCents, 400000);
+    expect(summary.outstandingCents, 0);
+
+    // The member list can show only those who still owe.
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Ödemesi eksik'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ayşe Demir'), findsNothing);
+  });
+
+  testWidgets('deleting a member needs their name typed', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = InMemoryGymApi();
+    await tester.pumpWidget(GymApp(api: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Can Yılmaz'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Diğer işlemler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Üyeyi sil'));
+    await tester.pumpAndSettle();
+    final delete = find.widgetWithText(FilledButton, 'Kalıcı olarak sil');
+    expect(tester.widget<FilledButton>(delete).onPressed, isNull);
+    await tester.enterText(find.byType(TextField), 'can yılmaz');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(delete).onPressed, isNotNull);
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Can Yılmaz ve tüm verileri silindi.'), findsOneWidget);
+    expect(find.text('Can Yılmaz'), findsNothing);
+    expect(
+      (await api.members()).where((member) => member.fullName == 'Can Yılmaz'),
+      isEmpty,
+    );
+  });
+
   testWidgets('a plank is added as a timed exercise', (
     WidgetTester tester,
   ) async {
@@ -535,6 +622,14 @@ void main() {
     expect(background(), GymPalette.light.canvas);
 
     await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Görünüm'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    // Clear of the navigation bar.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Görünüm'));
     await tester.pumpAndSettle();

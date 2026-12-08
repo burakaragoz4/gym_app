@@ -817,7 +817,10 @@ class _MembersScreenState extends State<_MembersScreen> {
     final members = widget.studio.members;
     final query = _searchKey(_searchController.text);
     final filteredMembers = members.where((member) {
-      if (widget.filter != _filterAll && member.status != widget.filter) {
+      if (widget.filter == _filterUnpaid) {
+        if (!widget.studio.unpaidMemberIds.contains(member.id)) return false;
+      } else if (widget.filter != _filterAll &&
+          member.status != widget.filter) {
         return false;
       }
       return query.isEmpty ||
@@ -874,9 +877,13 @@ class _MembersScreenState extends State<_MembersScreen> {
           children: [
             for (final filter in _memberFilters)
               _PillChoice(
-                label: filter == _filterAll
-                    ? '$filter · ${members.length}'
-                    : '$filter · ${members.where((member) => member.status == filter).length}',
+                label: switch (filter) {
+                  _filterAll => '$filter · ${members.length}',
+                  _filterUnpaid =>
+                    '$filter · ${widget.studio.unpaidMemberIds.length}',
+                  _ =>
+                    '$filter · ${members.where((member) => member.status == filter).length}',
+                },
                 selected: widget.filter == filter,
                 background: _surface,
                 onTap: () => widget.onFilterChanged(filter),
@@ -919,6 +926,7 @@ class _ProfileScreen extends StatelessWidget {
     required this.onEditDurations,
     required this.onEditName,
     required this.onEditNotifications,
+    required this.onOpenUnpaid,
     this.account,
   });
 
@@ -927,6 +935,9 @@ class _ProfileScreen extends StatelessWidget {
   final VoidCallback onEditDurations;
   final VoidCallback onEditName;
   final VoidCallback onEditNotifications;
+
+  /// Shows the members who still owe this month.
+  final VoidCallback onOpenUnpaid;
   final SignedInAccount? account;
 
   Future<void> _editBrandColor(BuildContext context) async {
@@ -1026,6 +1037,10 @@ class _ProfileScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 22),
+        if (_ui.feature('payments')) ...[
+          _PaymentsOverviewCard(studio: studio, onOpen: onOpenUnpaid),
+          const SizedBox(height: 22),
+        ],
         _SectionHeader(title: _t('profile.week.title', 'Bu hafta')),
         const SizedBox(height: 12),
         Row(
@@ -1188,8 +1203,9 @@ class _MemberDetailScreen extends StatelessWidget {
   }
 
   Widget _build(BuildContext context, _Member member) {
+    final payments = _ui.feature('payments');
     return DefaultTabController(
-      length: 4,
+      length: payments ? 5 : 4,
       initialIndex: initialTab,
       child: Scaffold(
         backgroundColor: _canvas,
@@ -1219,6 +1235,13 @@ class _MemberDetailScreen extends StatelessWidget {
                     onTap: () => _confirmPassive(context, member),
                     child: const Text('Pasife al'),
                   ),
+                PopupMenuItem(
+                  onTap: () => _delete(context, member),
+                  child: Text(
+                    _t('member.delete.menu', 'Üyeyi sil'),
+                    style: TextStyle(color: _danger),
+                  ),
+                ),
               ],
             ),
           ],
@@ -1275,10 +1298,11 @@ class _MemberDetailScreen extends StatelessWidget {
               indicatorSize: TabBarIndicatorSize.label,
               labelPadding: EdgeInsets.zero,
               tabs: [
-                Tab(text: 'Özet'),
+                const Tab(text: 'Özet'),
                 Tab(text: 'Antrenman'),
                 Tab(text: 'Beslenme'),
                 Tab(text: 'Ölçümler'),
+                if (payments) Tab(text: _t('payments.tab', 'Ödemeler')),
               ],
             ),
             Expanded(
@@ -1309,6 +1333,12 @@ class _MemberDetailScreen extends StatelessWidget {
                             delete: studio.deletePhoto,
                           ),
                   ),
+                  if (payments)
+                    _PaymentsTab(
+                      key: ValueKey('payments-${member.id}'),
+                      studio: studio,
+                      member: member,
+                    ),
                 ],
               ),
             ),
@@ -1337,6 +1367,32 @@ class _MemberDetailScreen extends StatelessWidget {
     if (saved == true && context.mounted) {
       _showSnack(context, 'Üye bilgileri kaydedildi.');
     }
+  }
+
+  Future<void> _delete(BuildContext context, _Member member) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => _DeleteMemberDialog(member: member),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final deleted = await _guard(context, () async {
+      await studio.deleteMember(member);
+      return true;
+    });
+    if (deleted != true) return;
+    navigator.pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          _t(
+            'member.delete.done',
+            '{name} ve tüm verileri silindi.',
+          ).replaceAll('{name}', member.name),
+        ),
+      ),
+    );
   }
 
   Future<void> _addMeasurement(BuildContext context, _Member member) async {
