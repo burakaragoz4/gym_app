@@ -443,12 +443,16 @@ class _SignInScreenState extends State<_SignInScreen> {
                   shape: RoundedRectangleBorder(borderRadius: _radius(15)),
                 ),
               ),
-              const SizedBox(height: 4),
-              TextButton(
-                onPressed: _busy ? null : () => _openTrainerDemo(context),
-                style: TextButton.styleFrom(foregroundColor: _muted),
-                child: const Text('Antrenör demosunu incele'),
-              ),
+              if (_ui.feature('trainer_demo')) ...[
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: _busy ? null : () => _openTrainerDemo(context),
+                  style: TextButton.styleFrom(foregroundColor: _muted),
+                  child: Text(
+                    _t('signin.trainer_demo', 'Antrenör demosunu incele'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

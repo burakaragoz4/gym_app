@@ -97,6 +97,7 @@ pub const TRAINER_HOME_SECTIONS: &[&str] = &[
     "requests",
     "overview",
     "quick_actions",
+    "today_schedule",
     "recent_members",
     "blocks_top",
     "blocks_bottom",

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
@@ -22,6 +23,7 @@ part 'app_lock.dart';
 part 'design.dart';
 part 'member_app.dart';
 part 'progress_photos.dart';
+part 'remote_blocks.dart';
 part 'trainer_auth.dart';
 part 'trainer_screens.dart';
 part 'trainer_sheets.dart';
@@ -1671,6 +1673,7 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
               onOpenMember: _openMember,
               onOpenReminders: _openReminders,
               onOpenRequests: _openRequests,
+              onRemoteAction: _runRemoteAction,
               taglineSeed: _taglineSeed,
             ),
             _ScheduleScreen(
@@ -1993,6 +1996,25 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
       onUndo: () =>
           _guard(context, () => _studio.setMemberStatus(updated, previous)),
     );
+  }
+
+  /// What a tapped content block from the panel asks for.
+  void _runRemoteAction(RemoteAction action) {
+    switch (action) {
+      case RemoteUrlAction(:final url):
+        _openRemoteUrl(context, url);
+      case RemoteTabAction(:final tab):
+        final index = const {
+          'home': 0,
+          'schedule': 1,
+          'members': 2,
+          'profile': 3,
+        }[tab];
+        if (index != null) setState(() => _selectedTab = index);
+      case RemoteRequestLessonAction():
+        // A member action; for the trainer the closest is the request list.
+        _openRequests();
+    }
   }
 
   void _openRequests() {

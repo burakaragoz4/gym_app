@@ -118,6 +118,21 @@ String _homeTagline(_Studio studio, DateTime now, int seed) {
   return _homeTaglines[random.nextInt(_homeTaglines.length)];
 }
 
+/// Trainer home sections in their built-in order; the panel may reorder or
+/// hide them.
+const _trainerHomeSections = [
+  'blocks_top',
+  'hero',
+  'requests',
+  'overview',
+  'quick_actions',
+  'today_schedule',
+  'recent_members',
+  'blocks_bottom',
+];
+
+const _trainerQuickActions = ['add_member', 'plan_lesson', 'find_members'];
+
 class _HomeScreen extends StatelessWidget {
   const _HomeScreen({
     required this.studio,
@@ -130,8 +145,12 @@ class _HomeScreen extends StatelessWidget {
     required this.onOpenMember,
     required this.onOpenReminders,
     required this.onOpenRequests,
+    this.onRemoteAction = _ignoreRemoteAction,
     this.taglineSeed = 0,
   });
+
+  /// Runs what a tapped content block asks for.
+  final ValueChanged<RemoteAction> onRemoteAction;
 
   /// Changes whenever the headline should change.
   final int taglineSeed;
@@ -204,135 +223,203 @@ class _HomeScreen extends StatelessWidget {
         const SizedBox(height: 5),
         Text(_longDate(now), style: TextStyle(color: _muted, fontSize: 13)),
         const SizedBox(height: 22),
-        _TodayHero(
-          title: appointments.isEmpty
-              ? 'Bugün ders yok'
-              : '${appointments.length} ders planlandı',
-          subtitle: appointments.isEmpty
-              ? 'Ders planlamak için dokun'
-              : remaining.isEmpty
-              ? 'Bugünkü derslerin tamamlandı'
-              : 'Sıradaki: ${remaining.first.time} · ${remaining.first.memberName}',
-          onTap: appointments.isEmpty ? onAddAppointment : onOpenSchedule,
-        ),
-        if (studio.lessonRequests.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _RequestsBanner(
-            count: studio.lessonRequests.length,
-            onTap: onOpenRequests,
-          ),
-        ],
-        const SizedBox(height: 25),
-        const _SectionHeader(title: 'Genel bakış'),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _MetricCard(
-                icon: Icons.schedule_rounded,
-                value: '${appointments.length}',
-                label: 'Bugünkü ders',
-                tint: _tintGreen,
-                onTap: onOpenSchedule,
+        for (final section in _ui.order('trainer_home', _trainerHomeSections))
+          ...switch (section) {
+            'blocks_top' => [
+              _RemoteBlocks(
+                slot: 'home_top',
+                role: 'trainer',
+                onAction: onRemoteAction,
+                spacing: 22,
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _MetricCard(
-                icon: Icons.people_alt_outlined,
-                value: '${members.length}',
-                label: 'Üye',
-                tint: _tintBlue,
-                onTap: onOpenMembers,
+            ],
+            'hero' => [
+              _TodayHero(
+                title: appointments.isEmpty
+                    ? _t('trainer.home.hero.empty_title', 'Bugün ders yok')
+                    : _t(
+                        'trainer.home.hero.count_title',
+                        '{count} ders planlandı',
+                      ).replaceAll('{count}', '${appointments.length}'),
+                subtitle: appointments.isEmpty
+                    ? _t(
+                        'trainer.home.hero.empty_subtitle',
+                        'Ders planlamak için dokun',
+                      )
+                    : remaining.isEmpty
+                    ? _t(
+                        'trainer.home.hero.done_subtitle',
+                        'Bugünkü derslerin tamamlandı',
+                      )
+                    : '${_t('trainer.home.hero.next', 'Sıradaki')}: '
+                          '${remaining.first.time} · ${remaining.first.memberName}',
+                onTap: appointments.isEmpty ? onAddAppointment : onOpenSchedule,
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _MetricCard(
-                icon: Icons.fiber_new_outlined,
-                value: '${studio.newMemberCount}',
-                label: 'Yeni üye',
-                tint: _tintOrange,
-                onTap: onOpenNewMembers,
+              const SizedBox(height: 12),
+            ],
+            'requests' when studio.lessonRequests.isNotEmpty => [
+              _RequestsBanner(
+                count: studio.lessonRequests.length,
+                onTap: onOpenRequests,
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 25),
-        const _SectionHeader(title: 'Hızlı işlemler'),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.person_add_alt_1_rounded,
-                label: 'Üye ekle',
-                onTap: onAddMember,
+              const SizedBox(height: 12),
+            ],
+            'overview' => [
+              const SizedBox(height: 13),
+              _SectionHeader(
+                title: _t('trainer.home.overview.title', 'Genel bakış'),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.add_task_rounded,
-                label: 'Ders planla',
-                onTap: onAddAppointment,
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _MetricCard(
+                      icon: Icons.schedule_rounded,
+                      value: '${appointments.length}',
+                      label: _t('trainer.home.overview.today', 'Bugünkü ders'),
+                      tint: _tintGreen,
+                      onTap: onOpenSchedule,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _MetricCard(
+                      icon: Icons.people_alt_outlined,
+                      value: '${members.length}',
+                      label: _t('trainer.home.overview.members', 'Üye'),
+                      tint: _tintBlue,
+                      onTap: onOpenMembers,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _MetricCard(
+                      icon: Icons.fiber_new_outlined,
+                      value: '${studio.newMemberCount}',
+                      label: _t('trainer.home.overview.new', 'Yeni üye'),
+                      tint: _tintOrange,
+                      onTap: onOpenNewMembers,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.manage_search_rounded,
-                label: 'Üyeleri bul',
-                onTap: onOpenMembers,
+              const SizedBox(height: 13),
+            ],
+            'quick_actions' => [
+              const SizedBox(height: 12),
+              _SectionHeader(
+                title: _t('trainer.home.quick.title', 'Hızlı işlemler'),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 27),
-        _SectionHeader(
-          title: 'Bugünün programı',
-          actionLabel: 'Tümünü gör',
-          onAction: onOpenSchedule,
-        ),
-        const SizedBox(height: 12),
-        if (appointments.isEmpty)
-          _EmptyScheduleCard(onAddAppointment: onAddAppointment)
-        else ...[
-          for (final appointment in appointments.take(3))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _AppointmentCard(
-                appointment: appointment,
-                exercises: studio.exercisesFor(appointment),
-                dimmed: appointment.time.compareTo(nowLabel) < 0,
-                onDelete: () => onDeleteAppointment(appointment),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (final (index, action)
+                      in _ui
+                          .order('trainer_quick_actions', _trainerQuickActions)
+                          .indexed) ...[
+                    if (index > 0) const SizedBox(width: 10),
+                    Expanded(
+                      child: switch (action) {
+                        'add_member' => _QuickAction(
+                          icon: Icons.person_add_alt_1_rounded,
+                          label: _t(
+                            'trainer.home.quick.add_member',
+                            'Üye ekle',
+                          ),
+                          onTap: onAddMember,
+                        ),
+                        'plan_lesson' => _QuickAction(
+                          icon: Icons.add_task_rounded,
+                          label: _t(
+                            'trainer.home.quick.plan_lesson',
+                            'Ders planla',
+                          ),
+                          onTap: onAddAppointment,
+                        ),
+                        _ => _QuickAction(
+                          icon: Icons.manage_search_rounded,
+                          label: _t(
+                            'trainer.home.quick.find_members',
+                            'Üyeleri bul',
+                          ),
+                          onTap: onOpenMembers,
+                        ),
+                      },
+                    ),
+                  ],
+                ],
               ),
-            ),
-          if (appointments.length > 3)
-            Center(
-              child: TextButton(
-                onPressed: onOpenSchedule,
-                style: TextButton.styleFrom(foregroundColor: _ink),
-                child: Text('+${appointments.length - 3} ders daha'),
+              const SizedBox(height: 15),
+            ],
+            'today_schedule' => [
+              const SizedBox(height: 12),
+              _SectionHeader(
+                title: _t('trainer.home.today.title', 'Bugünün programı'),
+                actionLabel: _t('common.see_all', 'Tümünü gör'),
+                onAction: onOpenSchedule,
               ),
-            ),
-        ],
-        const SizedBox(height: 17),
-        _SectionHeader(
-          title: 'Son üyelerin',
-          actionLabel: 'Hepsini gör',
-          onAction: onOpenMembers,
-        ),
-        const SizedBox(height: 10),
-        if (members.isEmpty)
-          _EmptyMembersCard(
-            message: 'Henüz üye eklemedin.',
-            actionLabel: 'Üye ekle',
-            onAction: onAddMember,
-          )
-        else
-          for (final member in members.take(3))
-            _MemberRow(member: member, onTap: () => onOpenMember(member)),
+              const SizedBox(height: 12),
+              if (appointments.isEmpty)
+                _EmptyScheduleCard(onAddAppointment: onAddAppointment)
+              else ...[
+                for (final appointment in appointments.take(3))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _AppointmentCard(
+                      appointment: appointment,
+                      exercises: studio.exercisesFor(appointment),
+                      dimmed: appointment.time.compareTo(nowLabel) < 0,
+                      onDelete: () => onDeleteAppointment(appointment),
+                    ),
+                  ),
+                if (appointments.length > 3)
+                  Center(
+                    child: TextButton(
+                      onPressed: onOpenSchedule,
+                      style: TextButton.styleFrom(foregroundColor: _ink),
+                      child: Text(
+                        _t(
+                          'trainer.home.today.more',
+                          '+{count} ders daha',
+                        ).replaceAll('{count}', '${appointments.length - 3}'),
+                      ),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 5),
+            ],
+            'recent_members' => [
+              const SizedBox(height: 12),
+              _SectionHeader(
+                title: _t('trainer.home.recent.title', 'Son üyelerin'),
+                actionLabel: _t('common.see_all_members', 'Hepsini gör'),
+                onAction: onOpenMembers,
+              ),
+              const SizedBox(height: 10),
+              if (members.isEmpty)
+                _EmptyMembersCard(
+                  message: _t(
+                    'trainer.home.recent.empty',
+                    'Henüz üye eklemedin.',
+                  ),
+                  actionLabel: _t('trainer.home.quick.add_member', 'Üye ekle'),
+                  onAction: onAddMember,
+                )
+              else
+                for (final member in members.take(3))
+                  _MemberRow(member: member, onTap: () => onOpenMember(member)),
+              const SizedBox(height: 12),
+            ],
+            'blocks_bottom' => [
+              const SizedBox(height: 12),
+              _RemoteBlocks(
+                slot: 'home_bottom',
+                role: 'trainer',
+                onAction: onRemoteAction,
+              ),
+            ],
+            _ => const <Widget>[],
+          },
         const SizedBox(height: 14),
         if (studio.isDemo) _previewFooter,
       ],
@@ -1197,13 +1284,16 @@ class _MemberDetailScreen extends StatelessWidget {
                     onAddMeasurement: () => _addMeasurement(context, member),
                     onDeleteMeasurement: (measurement) =>
                         _deleteMeasurement(context, member, measurement),
-                    photos: _ProgressPhotos(
-                      key: ValueKey('photos-${member.id}'),
-                      load: () => studio.memberPhotos(member),
-                      image: studio.photoImage,
-                      upload: (draft) => studio.uploadPhoto(member, draft),
-                      delete: studio.deletePhoto,
-                    ),
+                    photos: !_ui.feature('progress_photos')
+                        ? null
+                        : _ProgressPhotos(
+                            key: ValueKey('photos-${member.id}'),
+                            load: () => studio.memberPhotos(member),
+                            image: studio.photoImage,
+                            upload: (draft) =>
+                                studio.uploadPhoto(member, draft),
+                            delete: studio.deletePhoto,
+                          ),
                   ),
                 ],
               ),
@@ -3044,3 +3134,5 @@ class _MonthDay extends StatelessWidget {
     );
   }
 }
+
+void _ignoreRemoteAction(RemoteAction action) {}

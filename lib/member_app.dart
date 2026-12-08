@@ -117,6 +117,27 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
     }
   }
 
+  /// What a tapped content block from the panel asks for.
+  void _runRemoteAction(RemoteAction action) {
+    switch (action) {
+      case RemoteUrlAction(:final url):
+        _openRemoteUrl(context, url);
+      case RemoteTabAction(:final tab):
+        final index = const {
+          'home': 0,
+          'workout': 1,
+          'diet': 2,
+          'measurements': 3,
+          'profile': 4,
+        }[tab];
+        if (index != null) setState(() => _tab = index);
+      case RemoteRequestLessonAction():
+        if (_durations != null && _ui.feature('lesson_requests')) {
+          _requestLesson();
+        }
+    }
+  }
+
   Future<void> _requestLesson() async {
     final durations = _durations;
     if (durations == null || durations.isEmpty) return;
@@ -231,7 +252,10 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
         member: member,
         lessons: _lessons,
         requests: _requests,
-        onRequest: _durations == null ? null : _requestLesson,
+        onRequest: _durations == null || !_ui.feature('lesson_requests')
+            ? null
+            : _requestLesson,
+        onRemoteAction: _runRemoteAction,
         onWithdraw: _withdraw,
         onCancelLesson: _cancelLesson,
         exercisesFor: _exercisesFor,
@@ -247,15 +271,19 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
         title: 'Beslenmem',
         emptyIcon: Icons.restaurant_menu_rounded,
         emptyText: 'Antrenörün henüz bir beslenme planı atamadı.',
-        header: _NotesCard(notes: member.nutritionNotes, onTap: _editNotes),
+        header: _ui.feature('member_nutrition_notes')
+            ? _NotesCard(notes: member.nutritionNotes, onTap: _editNotes)
+            : null,
         children: [for (final day in member.diet) _DietDayCard(day: day)],
       ),
       _MeasurementsTab(
         measurements: member.measurements,
-        photos: _ProgressPhotos(
-          load: widget.api.myPhotos,
-          image: widget.api.myPhotoImage,
-        ),
+        photos: !_ui.feature('progress_photos')
+            ? null
+            : _ProgressPhotos(
+                load: widget.api.myPhotos,
+                image: widget.api.myPhotoImage,
+              ),
       ),
       _MemberProfile(
         member: member,
@@ -308,6 +336,19 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
   }
 }
 
+/// Member home sections in their built-in order; the panel may reorder or
+/// hide them.
+const _memberHomeSections = [
+  'blocks_top',
+  'hero',
+  'quick_actions',
+  'lessons',
+  'last_measurement',
+  'blocks_bottom',
+];
+
+const _memberQuickActions = ['request', 'workout', 'diet', 'measurements'];
+
 class _MemberHome extends StatelessWidget {
   const _MemberHome({
     required this.member,
@@ -318,8 +359,10 @@ class _MemberHome extends StatelessWidget {
     required this.onCancelLesson,
     required this.exercisesFor,
     required this.onOpenTab,
+    this.onRemoteAction = _ignoreRemoteAction,
   });
 
+  final ValueChanged<RemoteAction> onRemoteAction;
   final _Member member;
   final List<_Appointment> lessons;
   final List<ApiLessonRequest> requests;
@@ -369,115 +412,174 @@ class _MemberHome extends StatelessWidget {
         const SizedBox(height: 5),
         Text(_longDate(now), style: TextStyle(color: _muted, fontSize: 13)),
         const SizedBox(height: 22),
-        _TodayHero(
-          title: next == null
-              ? 'Planlanmış ders yok'
-              : '${_relativeDay(next.day)} · ${next.time}',
-          subtitle: next == null
-              ? (onRequest == null
-                    ? 'Antrenörün ders planladığında burada görünecek'
-                    : 'Ders istemek için dokun')
-              : next.title,
-          onTap: () {
-            if (next == null) {
-              onRequest?.call();
-            } else {
-              _showAppointmentDetails(
-                context,
-                next,
-                exercises: exercisesFor(next),
-              );
-            }
-          },
-        ),
-        const SizedBox(height: 25),
-        const _SectionHeader(title: 'Kısayollar'),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            if (onRequest case final onRequest?) ...[
-              Expanded(
-                child: _QuickAction(
-                  icon: Icons.event_available_rounded,
-                  label: 'Ders iste',
-                  onTap: onRequest,
-                ),
+        for (final section in _ui.order('member_home', _memberHomeSections))
+          ...switch (section) {
+            'blocks_top' => [
+              _RemoteBlocks(
+                slot: 'home_top',
+                role: 'member',
+                onAction: onRemoteAction,
+                spacing: 22,
               ),
-              const SizedBox(width: 10),
             ],
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.fitness_center_rounded,
-                label: 'Antrenman',
-                onTap: () => onOpenTab(1),
+            'hero' => [
+              _TodayHero(
+                title: next == null
+                    ? _t('member.home.hero.empty_title', 'Planlanmış ders yok')
+                    : '${_relativeDay(next.day)} · ${next.time}',
+                subtitle: next == null
+                    ? (onRequest == null
+                          ? _t(
+                              'member.home.hero.empty_subtitle',
+                              'Antrenörün ders planladığında burada görünecek',
+                            )
+                          : _t(
+                              'member.home.hero.request_subtitle',
+                              'Ders istemek için dokun',
+                            ))
+                    : next.title,
+                onTap: () {
+                  if (next == null) {
+                    onRequest?.call();
+                  } else {
+                    _showAppointmentDetails(
+                      context,
+                      next,
+                      exercises: exercisesFor(next),
+                    );
+                  }
+                },
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _QuickAction(
-                icon: Icons.restaurant_menu_rounded,
-                label: 'Beslenme',
-                onTap: () => onOpenTab(2),
+              const SizedBox(height: 25),
+            ],
+            'quick_actions' => [
+              _SectionHeader(
+                title: _t('member.home.quick.title', 'Kısayollar'),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _QuickAction(
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (final (index, action) in [
+                    for (final action in _ui.order(
+                      'member_quick_actions',
+                      _memberQuickActions,
+                    ))
+                      if (action != 'request' || onRequest != null) action,
+                  ].indexed) ...[
+                    if (index > 0) const SizedBox(width: 10),
+                    Expanded(
+                      child: switch (action) {
+                        'request' => _QuickAction(
+                          icon: Icons.event_available_rounded,
+                          label: _t('member.home.quick.request', 'Ders iste'),
+                          onTap: onRequest!,
+                        ),
+                        'workout' => _QuickAction(
+                          icon: Icons.fitness_center_rounded,
+                          label: _t('member.home.quick.workout', 'Antrenman'),
+                          onTap: () => onOpenTab(1),
+                        ),
+                        'diet' => _QuickAction(
+                          icon: Icons.restaurant_menu_rounded,
+                          label: _t('member.home.quick.diet', 'Beslenme'),
+                          onTap: () => onOpenTab(2),
+                        ),
+                        _ => _QuickAction(
+                          icon: Icons.monitor_weight_outlined,
+                          label: _t(
+                            'member.home.quick.measurements',
+                            'Ölçümler',
+                          ),
+                          onTap: () => onOpenTab(3),
+                        ),
+                      },
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 25),
+            ],
+            'lessons' => [
+              _SectionHeader(
+                title: _t('member.home.lessons.title', 'Yaklaşan dersler'),
+                actionLabel: onRequest == null
+                    ? null
+                    : _t('member.home.lessons.request', '+ Ders iste'),
+                onAction: onRequest,
+              ),
+              const SizedBox(height: 12),
+              for (final request in requests)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _LessonRequestCard(
+                    request: request,
+                    onWithdraw: () => onWithdraw(request),
+                  ),
+                ),
+              if (upcoming.isEmpty)
+                _DetailInfoCard(
+                  icon: Icons.event_available_rounded,
+                  title: _t(
+                    'member.home.lessons.empty_title',
+                    'Yaklaşan ders yok',
+                  ),
+                  detail: _t(
+                    'member.home.lessons.empty_detail',
+                    'Önümüzdeki 4 haftada planlanmış dersin bulunmuyor.',
+                  ),
+                )
+              else
+                for (final lesson in upcoming.take(5))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _AppointmentCard(
+                      appointment: lesson,
+                      exercises: exercisesFor(lesson),
+                      label: _relativeDay(lesson.day),
+                      // Early enough to cancel without asking the trainer.
+                      onDelete:
+                          _ui.feature('member_cancel') &&
+                              lesson.startsAt.isAfter(
+                                now.add(memberCancelNotice),
+                              )
+                          ? () => onCancelLesson(lesson)
+                          : null,
+                      deleteLabel: _t('member.lesson.cancel', 'Dersi iptal et'),
+                    ),
+                  ),
+              const SizedBox(height: 15),
+            ],
+            'last_measurement' => [
+              _SectionHeader(
+                title: _t('member.home.measurement.title', 'Son ölçüm'),
+              ),
+              const SizedBox(height: 12),
+              _DetailInfoCard(
                 icon: Icons.monitor_weight_outlined,
-                label: 'Ölçümler',
-                onTap: () => onOpenTab(3),
+                title: latest == null
+                    ? _t(
+                        'member.home.measurement.empty_title',
+                        'Henüz ölçüm yok',
+                      )
+                    : '${_formatNumber(latest.kg!)} kg',
+                detail: latest == null
+                    ? _t(
+                        'member.home.measurement.empty_detail',
+                        'Antrenörün ölçüm ekledikçe burada görünecek.',
+                      )
+                    : _longDate(latest.date),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 25),
-        _SectionHeader(
-          title: 'Yaklaşan dersler',
-          actionLabel: onRequest == null ? null : '+ Ders iste',
-          onAction: onRequest,
-        ),
-        const SizedBox(height: 12),
-        for (final request in requests)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: _LessonRequestCard(
-              request: request,
-              onWithdraw: () => onWithdraw(request),
-            ),
-          ),
-        if (upcoming.isEmpty)
-          const _DetailInfoCard(
-            icon: Icons.event_available_rounded,
-            title: 'Yaklaşan ders yok',
-            detail: 'Önümüzdeki 4 haftada planlanmış dersin bulunmuyor.',
-          )
-        else
-          for (final lesson in upcoming.take(5))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _AppointmentCard(
-                appointment: lesson,
-                exercises: exercisesFor(lesson),
-                label: _relativeDay(lesson.day),
-                // Early enough to cancel without asking the trainer.
-                onDelete: lesson.startsAt.isAfter(now.add(memberCancelNotice))
-                    ? () => onCancelLesson(lesson)
-                    : null,
-                deleteLabel: 'Dersi iptal et',
+              const SizedBox(height: 15),
+            ],
+            'blocks_bottom' => [
+              _RemoteBlocks(
+                slot: 'home_bottom',
+                role: 'member',
+                onAction: onRemoteAction,
               ),
-            ),
-        const SizedBox(height: 15),
-        const _SectionHeader(title: 'Son ölçüm'),
-        const SizedBox(height: 12),
-        _DetailInfoCard(
-          icon: Icons.monitor_weight_outlined,
-          title: latest == null
-              ? 'Henüz ölçüm yok'
-              : '${_formatNumber(latest.kg!)} kg',
-          detail: latest == null
-              ? 'Antrenörün ölçüm ekledikçe burada görünecek.'
-              : _longDate(latest.date),
-        ),
+            ],
+            _ => const <Widget>[],
+          },
       ],
     );
   }

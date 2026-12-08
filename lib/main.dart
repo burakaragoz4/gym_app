@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
@@ -55,13 +56,16 @@ Future<void> main() async {
       }
     });
   }
+  VoidCallback? refreshNow;
+  final build = int.tryParse((await PackageInfo.fromPlatform()).buildNumber);
   if (!demo) {
     // Fetched now and whenever the app comes back after a while; a failed
     // fetch keeps what the phone already has.
     DateTime? fetchedAt;
-    Future<void> refreshRemoteUi() async {
+    Future<void> refreshRemoteUi({bool force = false}) async {
       final now = DateTime.now();
-      if (fetchedAt != null &&
+      if (!force &&
+          fetchedAt != null &&
           now.difference(fetchedAt!) < const Duration(minutes: 5)) {
         return;
       }
@@ -75,6 +79,7 @@ Future<void> main() async {
     }
 
     unawaited(refreshRemoteUi());
+    refreshNow = () => unawaited(refreshRemoteUi(force: true));
     AppLifecycleListener(onResume: () => unawaited(refreshRemoteUi()));
   }
   if (!demo) {
@@ -101,13 +106,34 @@ Future<void> main() async {
     await _stageScreenshot(demoApi);
   }
 
-  runApp(GymApp(api: demoApi, appearance: appearance, lock: lock));
+  runApp(
+    GymApp(
+      api: demoApi,
+      appearance: appearance,
+      lock: lock,
+      build: build,
+      onRefreshRemoteUi: refreshNow,
+    ),
+  );
 }
 
 class GymApp extends StatefulWidget {
   /// Without [api] the app asks the user to sign in and talks to
   /// `API_BASE_URL` on their behalf.
-  const GymApp({super.key, this.api, this.appearance, this.lock});
+  const GymApp({
+    super.key,
+    this.api,
+    this.appearance,
+    this.lock,
+    this.build,
+    this.onRefreshRemoteUi,
+  });
+
+  /// This app's build number, for the panel's minimum-version check.
+  final int? build;
+
+  /// Fetches the panel's settings again (the maintenance screen's retry).
+  final VoidCallback? onRefreshRemoteUi;
 
   final GymApi? api;
 
@@ -137,10 +163,14 @@ class _GymAppState extends State<GymApp> {
           supportedLocales: const [Locale('tr')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: palette.toTheme(),
-          builder: (context, child) => switch (widget.lock) {
-            final lock? => AppLockGate(lock: lock, child: child!),
-            null => child!,
-          },
+          builder: (context, child) => RemoteAppGate(
+            appBuild: widget.build,
+            onRetry: widget.onRefreshRemoteUi,
+            child: switch (widget.lock) {
+              final lock? => AppLockGate(lock: lock, child: child!),
+              null => child!,
+            },
+          ),
           home: switch (widget.api) {
             final InMemoryGymApi api when _screenshot.isNotEmpty =>
               _screenshotHome(api),
