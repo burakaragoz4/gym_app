@@ -12,6 +12,7 @@ mod push;
 mod requests;
 mod schedule;
 mod trainer;
+mod ui_config;
 mod workouts;
 
 use std::{env, net::SocketAddr, sync::Arc};
@@ -118,6 +119,23 @@ fn app(state: AppState) -> Router {
             post(requests::reject),
         )
         .route("/v1/trainer", get(trainer::get).put(trainer::put))
+        .route("/v1/ui-config", get(ui_config::live))
+        .route(
+            "/v1/admin/ui-config",
+            get(ui_config::workspace)
+                .post(ui_config::save)
+                .layer(axum::extract::DefaultBodyLimit::max(512 * 1024)),
+        )
+        .route("/v1/admin/ui-config/history", get(ui_config::history))
+        .route("/v1/admin/ui-config/live", delete(ui_config::unpublish))
+        .route(
+            "/v1/admin/ui-config/{revision_id}",
+            get(ui_config::revision),
+        )
+        .route(
+            "/v1/admin/ui-config/{revision_id}/publish",
+            post(ui_config::publish),
+        )
         .route(
             "/v1/members/{member_id}/photos",
             get(photos::list_for_member).post(photos::upload).layer(

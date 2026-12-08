@@ -2042,3 +2042,148 @@ async fn each_trainer_sees_their_own_name_and_members_the_first_trainer(db: PgPo
     let (_, member) = send(&app, Method::GET, "/v1/trainer", None, Some("user-ayse")).await;
     assert_eq!(member["display_name"], "Ahmet Yücel");
 }
+
+#[sqlx::test]
+async fn supervisor_drafts_publishes_and_rolls_back_the_remote_ui(db: PgPool) {
+    let app = test_app(db.clone());
+    let _ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+
+    // Nothing published: an empty configuration, readable without signing in.
+    let (status, live) = send(&app, Method::GET, "/v1/ui-config", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(live, json!({ "version": 0, "config": {} }));
+
+    // Trainers and members are not supervisors.
+    let (status, _) = call(&app, Method::GET, "/v1/admin/ui-config", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = send(
+        &app,
+        Method::GET,
+        "/v1/admin/ui-config",
+        None,
+        Some("user-ayse"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    sqlx::query("UPDATE accounts SET is_supervisor = TRUE WHERE firebase_uid = 'trainer-uid'")
+        .execute(&db)
+        .await
+        .expect("grant");
+
+    let (status, workspace) = call(&app, Method::GET, "/v1/admin/ui-config", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(workspace["draft_id"], Value::Null);
+    assert!(workspace["catalog"]["slots"].as_array().is_some());
+
+    // Mistakes never get stored.
+    for bad in [
+        json!({ "theme": { "light": { "accent": "red" } } }),
+        json!({ "layout": { "trainer_home": ["hero", "nope"] } }),
+        json!({ "layout": { "member_home": ["hero", "hero"] } }),
+        json!({ "colour": {} }),
+        json!({ "texts": { "Home Title": "x" } }),
+        json!({ "features": { "teleport": false } }),
+        json!({ "blocks": [{ "id": "a", "slot": "home_top", "items": [
+            { "type": "button", "label": "Git", "action": { "kind": "url", "url": "http://x.com" } }
+        ] }] }),
+        json!({ "blocks": [{ "id": "a", "slot": "sidebar", "items": [{ "type": "divider" }] }] }),
+        json!({ "blocks": [{ "id": "a", "slot": "home_top", "items": [{ "type": "video", "url": "https://x" }] }] }),
+    ] {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            "/v1/admin/ui-config",
+            Some(json!({ "config": bad })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    let first = json!({
+        "texts": { "home.title": "Merhaba!" },
+        "theme": { "light": { "accent": "#1E88E5" }, "radius_scale": 1.2 },
+        "layout": { "trainer_home": ["hero", "overview"] },
+        "lists": { "lesson_types": [{ "name": "Pilates", "color": "#B88CC4" }] },
+        "blocks": [{ "id": "kampanya", "slot": "home_top", "audience": "member", "items": [
+            { "type": "card", "title": "Yeni yıl", "body": "%20 indirim", "icon": "gift", "tone": "accent",
+              "action": { "kind": "request_lesson" } },
+            { "type": "button", "label": "Detay", "action": { "kind": "url", "url": "https://tbctechstudio.com.tr" } }
+        ] }],
+        "app": { "min_build": 8, "maintenance": { "enabled": false, "message": "" } },
+        "features": { "progress_photos": false }
+    });
+    let (status, saved) = call(
+        &app,
+        Method::POST,
+        "/v1/admin/ui-config",
+        Some(json!({ "config": first, "note": "İlk tasarım" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let first_id = saved["id"].as_i64().expect("id");
+
+    // Saved is not live yet.
+    let (_, live) = send(&app, Method::GET, "/v1/ui-config", None, None).await;
+    assert_eq!(live["version"], 0);
+
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/admin/ui-config/{first_id}/publish"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, live) = send(&app, Method::GET, "/v1/ui-config", None, None).await;
+    assert_eq!(live["version"], first_id);
+    assert_eq!(live["config"]["texts"]["home.title"], "Merhaba!");
+    // Defaults are filled in so the app reads one shape.
+    assert_eq!(live["config"]["blocks"][0]["dismissible"], false);
+
+    let (_, second) = call(
+        &app,
+        Method::POST,
+        "/v1/admin/ui-config",
+        Some(json!({ "config": { "texts": { "home.title": "Selam" } }, "note": "Deneme" })),
+    )
+    .await;
+    let second_id = second["id"].as_i64().expect("id");
+    call(
+        &app,
+        Method::POST,
+        &format!("/v1/admin/ui-config/{second_id}/publish"),
+        None,
+    )
+    .await;
+    let (_, live) = send(&app, Method::GET, "/v1/ui-config", None, None).await;
+    assert_eq!(live["config"]["texts"]["home.title"], "Selam");
+
+    // Roll back by publishing the first again.
+    call(
+        &app,
+        Method::POST,
+        &format!("/v1/admin/ui-config/{first_id}/publish"),
+        None,
+    )
+    .await;
+    let (_, live) = send(&app, Method::GET, "/v1/ui-config", None, None).await;
+    assert_eq!(live["version"], first_id);
+
+    let (_, history) = call(&app, Method::GET, "/v1/admin/ui-config/history", None).await;
+    assert_eq!(history.as_array().map(Vec::len), Some(2));
+    assert_eq!(history[1]["note"], "İlk tasarım");
+    let (_, old) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/admin/ui-config/{second_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(old["texts"]["home.title"], "Selam");
+
+    // Emergency switch back to the built-in design.
+    let (status, _) = call(&app, Method::DELETE, "/v1/admin/ui-config/live", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, live) = send(&app, Method::GET, "/v1/ui-config", None, None).await;
+    assert_eq!(live["version"], 0);
+}
