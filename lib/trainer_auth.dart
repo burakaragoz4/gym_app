@@ -378,7 +378,10 @@ class _SignInScreenState extends State<_SignInScreen> {
             children: [
               const _BrandHeader(),
               const SizedBox(height: 40),
-              Text('Giriş yap', style: _screenTitleStyle(context)),
+              Text(
+                _t('signin.title', 'Giriş yap'),
+                style: _screenTitleStyle(context),
+              ),
               const SizedBox(height: 6),
               Text(
                 'Hesabınla devam et.',
@@ -419,7 +422,7 @@ class _SignInScreenState extends State<_SignInScreen> {
                 child: TextButton(
                   onPressed: _busy ? null : _resetPassword,
                   style: TextButton.styleFrom(foregroundColor: _ink),
-                  child: const Text('Şifremi unuttum'),
+                  child: Text(_t('signin.forgot_password', 'Şifremi unuttum')),
                 ),
               ),
               if (_error case final error?) _ErrorText(error),
@@ -434,7 +437,7 @@ class _SignInScreenState extends State<_SignInScreen> {
               OutlinedButton.icon(
                 onPressed: _busy ? null : widget.onInvite,
                 icon: const Icon(Icons.vpn_key_outlined),
-                label: const Text('Davet kodum var'),
+                label: Text(_t('signin.have_invite', 'Davet kodum var')),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _ink,
                   backgroundColor: _surface,
@@ -560,7 +563,10 @@ class _InviteScreenState extends State<_InviteScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (firstName == null) ...[
-              Text('Davet kodun', style: _screenTitleStyle(context)),
+              Text(
+                _t('invite.title', 'Davet kodun'),
+                style: _screenTitleStyle(context),
+              ),
               const SizedBox(height: 6),
               Text(
                 'Antrenörünün WhatsApp\'tan gönderdiği kodu gir.',

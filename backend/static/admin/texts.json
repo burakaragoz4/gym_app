@@ -1,0 +1,344 @@
+[
+ {
+  "key": "blocks.dismiss",
+  "default": "Kapat",
+  "group": "blocks",
+  "placeholders": []
+ },
+ {
+  "key": "blocks.link_failed",
+  "default": "Bağlantı açılamadı.",
+  "group": "blocks",
+  "placeholders": []
+ },
+ {
+  "key": "common.see_all",
+  "default": "Tümünü gör",
+  "group": "common",
+  "placeholders": []
+ },
+ {
+  "key": "common.see_all_members",
+  "default": "Hepsini gör",
+  "group": "common",
+  "placeholders": []
+ },
+ {
+  "key": "gate.maintenance.button",
+  "default": "Tekrar dene",
+  "group": "gate",
+  "placeholders": []
+ },
+ {
+  "key": "gate.maintenance.title",
+  "default": "Kısa bir bakımdayız",
+  "group": "gate",
+  "placeholders": []
+ },
+ {
+  "key": "gate.update.button",
+  "default": "App Store'da aç",
+  "group": "gate",
+  "placeholders": []
+ },
+ {
+  "key": "gate.update.title",
+  "default": "Güncelleme gerekiyor",
+  "group": "gate",
+  "placeholders": []
+ },
+ {
+  "key": "invite.title",
+  "default": "Davet kodun",
+  "group": "invite",
+  "placeholders": []
+ },
+ {
+  "key": "measurements.history",
+  "default": "Ölçüm geçmişi",
+  "group": "measurements",
+  "placeholders": []
+ },
+ {
+  "key": "member.home.hero.empty_title",
+  "default": "Planlanmış ders yok",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.home.lessons.request",
+  "default": "+ Ders iste",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.home.lessons.title",
+  "default": "Yaklaşan dersler",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.home.measurement.title",
+  "default": "Son ölçüm",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.home.quick.diet",
+  "default": "Beslenme",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.home.quick.request",
+  "default": "Ders iste",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.home.quick.title",
+  "default": "Kısayollar",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.home.quick.workout",
+  "default": "Antrenman",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.lesson.cancel",
+  "default": "Dersi iptal et",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.nav.diet",
+  "default": "Beslenme",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.nav.home",
+  "default": "Ana sayfa",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.nav.measurements",
+  "default": "Ölçümler",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.nav.profile",
+  "default": "Profil",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.nav.workout",
+  "default": "Antrenman",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member.profile.title",
+  "default": "Profil",
+  "group": "member",
+  "placeholders": []
+ },
+ {
+  "key": "member_detail.next_lesson",
+  "default": "Sıradaki ders",
+  "group": "member_detail",
+  "placeholders": []
+ },
+ {
+  "key": "member_detail.summary",
+  "default": "Program özeti",
+  "group": "member_detail",
+  "placeholders": []
+ },
+ {
+  "key": "members.title",
+  "default": "Üyelerin",
+  "group": "members",
+  "placeholders": []
+ },
+ {
+  "key": "nav.home",
+  "default": "Ana sayfa",
+  "group": "nav",
+  "placeholders": []
+ },
+ {
+  "key": "nav.members",
+  "default": "Üyeler",
+  "group": "nav",
+  "placeholders": []
+ },
+ {
+  "key": "nav.profile",
+  "default": "Profil",
+  "group": "nav",
+  "placeholders": []
+ },
+ {
+  "key": "nav.schedule",
+  "default": "Program",
+  "group": "nav",
+  "placeholders": []
+ },
+ {
+  "key": "profile.appearance",
+  "default": "Görünüm",
+  "group": "profile",
+  "placeholders": []
+ },
+ {
+  "key": "profile.brand_color.title",
+  "default": "Marka rengi",
+  "group": "profile",
+  "placeholders": []
+ },
+ {
+  "key": "profile.lesson_durations",
+  "default": "Ders süreleri",
+  "group": "profile",
+  "placeholders": []
+ },
+ {
+  "key": "profile.notifications.title",
+  "default": "Bildirim tercihleri",
+  "group": "profile",
+  "placeholders": []
+ },
+ {
+  "key": "profile.settings.title",
+  "default": "Ayarlar",
+  "group": "profile",
+  "placeholders": []
+ },
+ {
+  "key": "profile.support.subtitle",
+  "default": "Sık sorulanlar ve iletişim",
+  "group": "profile",
+  "placeholders": []
+ },
+ {
+  "key": "profile.support.title",
+  "default": "Yardım ve destek",
+  "group": "profile",
+  "placeholders": []
+ },
+ {
+  "key": "profile.title",
+  "default": "Profil",
+  "group": "profile",
+  "placeholders": []
+ },
+ {
+  "key": "profile.week.title",
+  "default": "Bu hafta",
+  "group": "profile",
+  "placeholders": []
+ },
+ {
+  "key": "schedule.agenda.title",
+  "default": "Yapılacaklar ve notlar",
+  "group": "schedule",
+  "placeholders": []
+ },
+ {
+  "key": "schedule.title",
+  "default": "Program",
+  "group": "schedule",
+  "placeholders": []
+ },
+ {
+  "key": "signin.forgot_password",
+  "default": "Şifremi unuttum",
+  "group": "signin",
+  "placeholders": []
+ },
+ {
+  "key": "signin.have_invite",
+  "default": "Davet kodum var",
+  "group": "signin",
+  "placeholders": []
+ },
+ {
+  "key": "signin.title",
+  "default": "Giriş yap",
+  "group": "signin",
+  "placeholders": []
+ },
+ {
+  "key": "signin.trainer_demo",
+  "default": "Antrenör demosunu incele",
+  "group": "signin",
+  "placeholders": []
+ },
+ {
+  "key": "trainer.home.hero.empty_title",
+  "default": "Bugün ders yok",
+  "group": "trainer",
+  "placeholders": []
+ },
+ {
+  "key": "trainer.home.hero.next",
+  "default": "Sıradaki",
+  "group": "trainer",
+  "placeholders": []
+ },
+ {
+  "key": "trainer.home.overview.members",
+  "default": "Üye",
+  "group": "trainer",
+  "placeholders": []
+ },
+ {
+  "key": "trainer.home.overview.new",
+  "default": "Yeni üye",
+  "group": "trainer",
+  "placeholders": []
+ },
+ {
+  "key": "trainer.home.overview.title",
+  "default": "Genel bakış",
+  "group": "trainer",
+  "placeholders": []
+ },
+ {
+  "key": "trainer.home.overview.today",
+  "default": "Bugünkü ders",
+  "group": "trainer",
+  "placeholders": []
+ },
+ {
+  "key": "trainer.home.quick.add_member",
+  "default": "Üye ekle",
+  "group": "trainer",
+  "placeholders": []
+ },
+ {
+  "key": "trainer.home.quick.title",
+  "default": "Hızlı işlemler",
+  "group": "trainer",
+  "placeholders": []
+ },
+ {
+  "key": "trainer.home.recent.title",
+  "default": "Son üyelerin",
+  "group": "trainer",
+  "placeholders": []
+ },
+ {
+  "key": "trainer.home.today.title",
+  "default": "Bugünün programı",
+  "group": "trainer",
+  "placeholders": []
+ }
+]

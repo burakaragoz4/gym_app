@@ -507,7 +507,12 @@ class _ScheduleScreen extends StatelessWidget {
         const SizedBox(height: 28),
         Row(
           children: [
-            Expanded(child: Text('Program', style: _screenTitleStyle(context))),
+            Expanded(
+              child: Text(
+                _t('schedule.title', 'Program'),
+                style: _screenTitleStyle(context),
+              ),
+            ),
             if (onMonthView case final onMonthView?)
               SegmentedButton<bool>(
                 segments: const [
@@ -690,7 +695,7 @@ class _ScheduleScreen extends StatelessWidget {
         ],
         const SizedBox(height: 24),
         _SectionHeader(
-          title: 'Yapılacaklar ve notlar',
+          title: _t('schedule.agenda.title', 'Yapılacaklar ve notlar'),
           actionLabel: 'Ekle',
           onAction: onAddAgenda,
         ),
@@ -836,7 +841,10 @@ class _MembersScreenState extends State<_MembersScreen> {
           ),
         ),
         const SizedBox(height: 28),
-        Text('Üyelerin', style: _screenTitleStyle(context)),
+        Text(
+          _t('members.title', 'Üyelerin'),
+          style: _screenTitleStyle(context),
+        ),
         const SizedBox(height: 5),
         Text(
           '${members.length} üye · Profilleri ve planları yönet',
@@ -976,7 +984,7 @@ class _ProfileScreen extends StatelessWidget {
       children: [
         const _BrandHeader(),
         const SizedBox(height: 28),
-        Text('Profil', style: _screenTitleStyle(context)),
+        Text(_t('profile.title', 'Profil'), style: _screenTitleStyle(context)),
         const SizedBox(height: 18),
         Container(
           padding: const EdgeInsets.all(18),
@@ -1018,7 +1026,7 @@ class _ProfileScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 22),
-        const _SectionHeader(title: 'Bu hafta'),
+        _SectionHeader(title: _t('profile.week.title', 'Bu hafta')),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -1051,7 +1059,7 @@ class _ProfileScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 22),
-        const _SectionHeader(title: 'Ayarlar'),
+        _SectionHeader(title: _t('profile.settings.title', 'Ayarlar')),
         const SizedBox(height: 12),
         Container(
           margin: const EdgeInsets.only(bottom: 9),
@@ -1080,26 +1088,32 @@ class _ProfileScreen extends StatelessWidget {
         ),
         _SettingsTile(
           icon: Icons.timer_outlined,
-          title: 'Ders süreleri',
+          title: _t('profile.lesson_durations', 'Ders süreleri'),
           subtitle: studio.lessonDurations.map((m) => '$m dk').join(' · '),
           onTap: onEditDurations,
         ),
         _SettingsTile(
           icon: Icons.notifications_none_rounded,
-          title: 'Bildirim tercihleri',
-          subtitle: 'Ders talepleri ve hatırlatmalar',
+          title: _t('profile.notifications.title', 'Bildirim tercihleri'),
+          subtitle: _t(
+            'profile.notifications.trainer_subtitle',
+            'Ders talepleri ve hatırlatmalar',
+          ),
           onTap: onEditNotifications,
         ),
         _SettingsTile(
           icon: Icons.palette_outlined,
-          title: 'Görünüm',
+          title: _t('profile.appearance', 'Görünüm'),
           subtitle: _appearanceLabel(context),
           onTap: () => _showAppearancePicker(context),
         ),
         _SettingsTile(
           icon: Icons.color_lens_outlined,
-          title: 'Marka rengi',
-          subtitle: 'Tüm üyelerin uygulamasında kullanılır',
+          title: _t('profile.brand_color.title', 'Marka rengi'),
+          subtitle: _t(
+            'profile.brand_color.subtitle',
+            'Tüm üyelerin uygulamasında kullanılır',
+          ),
           onTap: () => _editBrandColor(context),
         ),
         if (account != null) const _AppLockTile(),
@@ -1402,7 +1416,7 @@ class _MemberOverview extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        const _SectionHeader(title: 'Sıradaki ders'),
+        _SectionHeader(title: _t('member_detail.next_lesson', 'Sıradaki ders')),
         const SizedBox(height: 10),
         _DetailInfoCard(
           icon: next == null
@@ -1429,7 +1443,7 @@ class _MemberOverview extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 22),
-        const _SectionHeader(title: 'Program özeti'),
+        _SectionHeader(title: _t('member_detail.summary', 'Program özeti')),
         const SizedBox(height: 10),
         _DetailInfoCard(
           icon: Icons.fitness_center_rounded,
@@ -1512,7 +1526,7 @@ class _MeasurementsTab extends StatelessWidget {
         ],
         if (photos case final photos?) ...[const SizedBox(height: 20), photos],
         const SizedBox(height: 20),
-        const _SectionHeader(title: 'Ölçüm geçmişi'),
+        _SectionHeader(title: _t('measurements.history', 'Ölçüm geçmişi')),
         const SizedBox(height: 10),
         if (measurements.isEmpty)
           _DetailInfoCard(

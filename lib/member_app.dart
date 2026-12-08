@@ -304,31 +304,31 @@ class _MemberAppState extends State<MemberApp> with WidgetsBindingObserver {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (tab) => setState(() => _tab = tab),
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Ana sayfa',
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: const Icon(Icons.home_rounded),
+            label: _t('member.nav.home', 'Ana sayfa'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.fitness_center_outlined),
-            selectedIcon: Icon(Icons.fitness_center_rounded),
-            label: 'Antrenman',
+            icon: const Icon(Icons.fitness_center_outlined),
+            selectedIcon: const Icon(Icons.fitness_center_rounded),
+            label: _t('member.nav.workout', 'Antrenman'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.restaurant_menu_outlined),
-            selectedIcon: Icon(Icons.restaurant_menu_rounded),
-            label: 'Beslenme',
+            icon: const Icon(Icons.restaurant_menu_outlined),
+            selectedIcon: const Icon(Icons.restaurant_menu_rounded),
+            label: _t('member.nav.diet', 'Beslenme'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.monitor_weight_outlined),
-            selectedIcon: Icon(Icons.monitor_weight_rounded),
-            label: 'Ölçümler',
+            icon: const Icon(Icons.monitor_weight_outlined),
+            selectedIcon: const Icon(Icons.monitor_weight_rounded),
+            label: _t('member.nav.measurements', 'Ölçümler'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: 'Profil',
+            icon: const Icon(Icons.person_outline_rounded),
+            selectedIcon: const Icon(Icons.person_rounded),
+            label: _t('member.nav.profile', 'Profil'),
           ),
         ],
       ),
@@ -750,7 +750,10 @@ class _MemberProfile extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
       children: [
-        Text('Profil', style: _screenTitleStyle(context)),
+        Text(
+          _t('member.profile.title', 'Profil'),
+          style: _screenTitleStyle(context),
+        ),
         const SizedBox(height: 18),
         Container(
           padding: const EdgeInsets.all(18),

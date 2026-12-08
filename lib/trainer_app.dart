@@ -1721,26 +1721,26 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
           if (index == 0 && _selectedTab != 0) _newTagline();
           _selectedTab = index;
         }),
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.grid_view_rounded),
-            selectedIcon: Icon(Icons.grid_view_rounded),
-            label: 'Ana sayfa',
+            icon: const Icon(Icons.grid_view_rounded),
+            selectedIcon: const Icon(Icons.grid_view_rounded),
+            label: _t('nav.home', 'Ana sayfa'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month_rounded),
-            label: 'Program',
+            icon: const Icon(Icons.calendar_month_outlined),
+            selectedIcon: const Icon(Icons.calendar_month_rounded),
+            label: _t('nav.schedule', 'Program'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.people_outline_rounded),
-            selectedIcon: Icon(Icons.people_rounded),
-            label: 'Üyeler',
+            icon: const Icon(Icons.people_outline_rounded),
+            selectedIcon: const Icon(Icons.people_rounded),
+            label: _t('nav.members', 'Üyeler'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: 'Profil',
+            icon: const Icon(Icons.person_outline_rounded),
+            selectedIcon: const Icon(Icons.person_rounded),
+            label: _t('nav.profile', 'Profil'),
           ),
         ],
       ),

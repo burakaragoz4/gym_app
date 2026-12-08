@@ -899,8 +899,8 @@ class _SupportTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SettingsTile(
       icon: Icons.help_outline_rounded,
-      title: 'Yardım ve destek',
-      subtitle: 'Sık sorulanlar ve iletişim',
+      title: _t('profile.support.title', 'Yardım ve destek'),
+      subtitle: _t('profile.support.subtitle', 'Sık sorulanlar ve iletişim'),
       onTap: () async {
         final opened = await launchUrl(
           _supportUrl,
