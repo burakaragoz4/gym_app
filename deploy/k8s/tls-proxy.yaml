@@ -31,6 +31,12 @@ data:
         client_max_body_size 10m;
         add_header Strict-Transport-Security "max-age=31536000" always;
 
+        # The supervisor panel is not reachable from the internet; it is
+        # opened through an SSH tunnel (deploy/admin-panel.sh).
+        location ~ ^/(admin|v1/admin)(/|$) {
+            return 404;
+        }
+
         location / {
             proxy_pass http://gym-app-api:8080;
             proxy_set_header Host $host;

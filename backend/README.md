@@ -108,7 +108,7 @@ DATABASE_URL=postgres://USER@127.0.0.1:5432/postgres cargo test --manifest-path 
 
 ## Supervisor panel (remote UI)
 
-`https://gymapi.tbctechstudio.com.tr:8443/admin` lets a supervisor change the
+The panel (`/admin`) lets a supervisor change the
 apps without an App Store release: texts, light/dark colors and corner
 radius, home section order and visibility, shortcuts, lists (lesson types,
 exercise and goal suggestions, home headlines), content blocks (cards, text,
@@ -122,6 +122,9 @@ switches, maintenance mode and a minimum build that forces an update.
   app (`lib/remote_ui.dart`) also ignores anything it cannot use and keeps
   its own defaults, so a bad publish cannot break it.
 - Only data is published, never code; blocks use the app's own components.
+- The panel is **not reachable from the internet**: the HTTPS proxy answers 404
+  for `/admin` and `/v1/admin/*`. Open it with `./deploy/admin-panel.sh`, which
+  tunnels over SSH to `http://127.0.0.1:18443/admin`.
 - Supervisors are accounts with `is_supervisor = true` (set in the database).
   The panel signs in through `POST /v1/admin/login`, which only returns tokens
   to supervisors, and runs under a strict CSP.
