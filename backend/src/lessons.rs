@@ -90,13 +90,8 @@ pub async fn list(
     Ok(Json(in_range(&state.db, range.from, range.to, None).await?))
 }
 
-/// Trainer-created lessons are approved immediately. Overlaps are rejected by
-/// the database (409 `lesson_time_conflict`).
-pub async fn create(
-    _: Trainer,
-    State(state): State<AppState>,
-    Json(input): Json<LessonInput>,
-) -> Result<(StatusCode, Json<Lesson>), AppError> {
+/// Checks a lesson and returns its trimmed type, trimmed note and end.
+fn check(input: &LessonInput) -> Result<(&str, &str, DateTime<Utc>), AppError> {
     if !(15..=240).contains(&input.duration_minutes) {
         return Err(AppError::validation(
             "duration_minutes must be between 15 and 240",
@@ -110,7 +105,21 @@ pub async fn create(
     if note.chars().count() > 1000 {
         return Err(AppError::validation("note must be at most 1000 characters"));
     }
-    let ends_at = input.starts_at + Duration::minutes(input.duration_minutes);
+    Ok((
+        lesson_type,
+        note,
+        input.starts_at + Duration::minutes(input.duration_minutes),
+    ))
+}
+
+/// Trainer-created lessons are approved immediately. Overlaps are rejected by
+/// the database (409 `lesson_time_conflict`).
+pub async fn create(
+    _: Trainer,
+    State(state): State<AppState>,
+    Json(input): Json<LessonInput>,
+) -> Result<(StatusCode, Json<Lesson>), AppError> {
+    let (lesson_type, note, ends_at) = check(&input)?;
 
     // A missing member, or a workout day that belongs to someone else, fails
     // the composite foreign key -> 404.
@@ -169,4 +178,84 @@ pub async fn delete(
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Changes an approved lesson in place: time, length, member, type, note or
+/// training day. A new time is checked against other lessons like a new
+/// lesson (409 `lesson_time_conflict`), re-arms the reminders and tells the
+/// member once.
+pub async fn update(
+    _: Trainer,
+    State(state): State<AppState>,
+    Path(lesson_id): Path<Uuid>,
+    Json(input): Json<LessonInput>,
+) -> Result<Json<Lesson>, AppError> {
+    let (lesson_type, note, ends_at) = check(&input)?;
+    let mut tx = state.db.begin().await?;
+    let before: Option<(Uuid, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT member_id, starts_at FROM lessons \
+         WHERE id = $1 AND status = 'approved' FOR UPDATE",
+    )
+    .bind(lesson_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (old_member, old_start) = before.ok_or(AppError::NotFound)?;
+    let lesson = sqlx::query_as::<_, Lesson>(
+        "WITH updated AS ( \
+             UPDATE lessons SET member_id = $2, starts_at = $3, ends_at = $4, lesson_type = $5, \
+                 note = $6, workout_day_id = $7, \
+                 reminder_queued_at = CASE WHEN starts_at = $3 THEN reminder_queued_at END, \
+                 trainer_reminder_queued_at = \
+                     CASE WHEN starts_at = $3 THEN trainer_reminder_queued_at END \
+             WHERE id = $1 RETURNING * \
+         ) \
+         SELECT u.id, u.member_id, m.full_name AS member_name, u.starts_at, u.ends_at, \
+                u.lesson_type, u.note, u.status, u.workout_day_id, d.title AS workout_day_title \
+         FROM updated u \
+         JOIN members m ON m.id = u.member_id \
+         LEFT JOIN workout_days d ON d.id = u.workout_day_id",
+    )
+    .bind(lesson_id)
+    .bind(input.member_id)
+    .bind(input.starts_at)
+    .bind(ends_at)
+    .bind(lesson_type)
+    .bind(note)
+    .bind(input.workout_day_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    if old_member != lesson.member_id {
+        // A different member: the old one loses it, the new one gains it.
+        if old_start > Utc::now() {
+            push::queue_for_member(
+                &mut tx,
+                old_member,
+                "Dersin iptal edildi",
+                &format!("{} dersin iptal edildi.", push::when(old_start)),
+            )
+            .await?;
+        }
+        push::queue_for_member(
+            &mut tx,
+            lesson.member_id,
+            "Yeni ders planlandı",
+            &format!("{} · {}", push::when(lesson.starts_at), lesson.lesson_type),
+        )
+        .await?;
+    } else if old_start != lesson.starts_at {
+        push::queue_for_member(
+            &mut tx,
+            lesson.member_id,
+            "Dersinin saati değişti",
+            &format!(
+                "{} dersin {} olarak güncellendi.",
+                push::when(old_start),
+                push::when(lesson.starts_at)
+            ),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Json(lesson))
 }

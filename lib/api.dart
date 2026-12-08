@@ -753,6 +753,18 @@ abstract class GymApi {
 
   Future<void> deleteLesson(String id);
 
+  /// Replaces every field of a lesson; throws `lesson_time_conflict` when
+  /// the new time overlaps another lesson.
+  Future<ApiLesson> updateLesson(
+    String id, {
+    required String memberId,
+    required DateTime startsAt,
+    required int durationMinutes,
+    required String lessonType,
+    String note = '',
+    String? workoutDayId,
+  });
+
   /// The trainer's own display name ("Antrenör" until set).
   Future<String> trainerName();
 
@@ -1413,6 +1425,31 @@ class HttpGymApi implements GymApi, MemberApi {
 
   @override
   Future<void> deleteLesson(String id) => _send('DELETE', '/v1/lessons/$id');
+
+  @override
+  Future<ApiLesson> updateLesson(
+    String id, {
+    required String memberId,
+    required DateTime startsAt,
+    required int durationMinutes,
+    required String lessonType,
+    String note = '',
+    String? workoutDayId,
+  }) async => ApiLesson.fromJson(
+    await _send(
+          'PUT',
+          '/v1/lessons/$id',
+          body: {
+            'member_id': memberId,
+            'starts_at': startsAt.toUtc().toIso8601String(),
+            'duration_minutes': durationMinutes,
+            'lesson_type': lessonType,
+            'note': note,
+            'workout_day_id': workoutDayId,
+          },
+        )
+        as Map<String, dynamic>,
+  );
 
   @override
   Future<ApiInvite> createInvite(String memberId) async => ApiInvite.fromJson(

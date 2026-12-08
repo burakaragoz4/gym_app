@@ -142,6 +142,7 @@ class _HomeScreen extends StatelessWidget {
     required this.onAddMember,
     required this.onAddAppointment,
     required this.onDeleteAppointment,
+    required this.onEditAppointment,
     required this.onOpenMember,
     required this.onOpenReminders,
     required this.onOpenRequests,
@@ -162,6 +163,7 @@ class _HomeScreen extends StatelessWidget {
   final VoidCallback onAddMember;
   final VoidCallback onAddAppointment;
   final ValueChanged<_Appointment> onDeleteAppointment;
+  final ValueChanged<_Appointment> onEditAppointment;
   final ValueChanged<_Member> onOpenMember;
   final VoidCallback onOpenReminders;
 
@@ -370,6 +372,7 @@ class _HomeScreen extends StatelessWidget {
                       exercises: studio.exercisesFor(appointment),
                       dimmed: appointment.time.compareTo(nowLabel) < 0,
                       onDelete: () => onDeleteAppointment(appointment),
+                      onEdit: () => onEditAppointment(appointment),
                     ),
                   ),
                 if (appointments.length > 3)
@@ -434,6 +437,7 @@ class _ScheduleScreen extends StatelessWidget {
     required this.onSelectDay,
     required this.onAddAppointment,
     required this.onDeleteAppointment,
+    required this.onEditAppointment,
     required this.onAddAgenda,
     required this.onEditAgenda,
     required this.onToggleAgenda,
@@ -451,6 +455,7 @@ class _ScheduleScreen extends StatelessWidget {
   final ValueChanged<DateTime> onSelectDay;
   final VoidCallback onAddAppointment;
   final ValueChanged<_Appointment> onDeleteAppointment;
+  final ValueChanged<_Appointment> onEditAppointment;
   final VoidCallback onAddAgenda;
   final ValueChanged<_AgendaItem> onEditAgenda;
   final ValueChanged<_AgendaItem> onToggleAgenda;
@@ -673,6 +678,7 @@ class _ScheduleScreen extends StatelessWidget {
                 appointment: appointment,
                 exercises: studio.exercisesFor(appointment),
                 onDelete: () => onDeleteAppointment(appointment),
+                onEdit: () => onEditAppointment(appointment),
               ),
             ),
           const SizedBox(height: 2),
@@ -1907,12 +1913,14 @@ class _AppointmentCard extends StatelessWidget {
     required this.appointment,
     this.exercises = const [],
     this.onDelete,
+    this.onEdit,
     this.deleteLabel = 'Dersi sil',
     this.dimmed = false,
     this.label,
   });
 
   final String deleteLabel;
+  final VoidCallback? onEdit;
 
   /// Shown before the title, e.g. "Yarın", when lessons of several days
   /// are listed together.
@@ -1938,6 +1946,7 @@ class _AppointmentCard extends StatelessWidget {
             appointment,
             exercises: exercises,
             onDelete: onDelete,
+            onEdit: onEdit,
             deleteLabel: deleteLabel,
           ),
           borderRadius: _radius(19),

@@ -31,6 +31,7 @@ void _showAppointmentDetails(
   _Appointment appointment, {
   List<_Exercise> exercises = const [],
   VoidCallback? onDelete,
+  VoidCallback? onEdit,
   String deleteLabel = 'Dersi sil',
 }) {
   showModalBottomSheet<void>(
@@ -44,6 +45,7 @@ void _showAppointmentDetails(
         appointment: appointment,
         exercises: exercises,
         onDelete: onDelete,
+        onEdit: onEdit,
         deleteLabel: deleteLabel,
       ),
     ),
@@ -91,9 +93,12 @@ class _AppointmentDetailsSheet extends StatelessWidget {
     required this.appointment,
     required this.exercises,
     this.onDelete,
+    this.onEdit,
     this.deleteLabel = 'Dersi sil',
   });
 
+  /// Opens the lesson form to change it (trainer only).
+  final VoidCallback? onEdit;
   final String deleteLabel;
   final _Appointment appointment;
 
@@ -292,43 +297,73 @@ class _AppointmentDetailsSheet extends StatelessWidget {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (onDelete != null) ...[
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        onDelete!();
-                      },
-                      icon: const Icon(Icons.delete_outline_rounded, size: 19),
-                      label: Text(deleteLabel),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _danger,
-                        side: BorderSide(color: _line),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: _radius(15),
+                  if (onEdit case final edit?) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          edit();
+                        },
+                        icon: const Icon(Icons.edit_outlined, size: 19),
+                        label: Text(_t('lesson.edit.button', 'Dersi düzenle')),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _ink,
+                          side: BorderSide(color: _line),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: _radius(15),
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(height: 10),
                   ],
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _ink,
-                        foregroundColor: _onInk,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: _radius(15),
+                  Row(
+                    children: [
+                      if (onDelete != null) ...[
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            onDelete!();
+                          },
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 19,
+                          ),
+                          label: Text(deleteLabel),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _danger,
+                            side: BorderSide(color: _line),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: _radius(15),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _ink,
+                            foregroundColor: _onInk,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: _radius(15),
+                            ),
+                          ),
+                          child: const Text('Tamam'),
                         ),
                       ),
-                      child: const Text('Tamam'),
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -357,11 +392,15 @@ class _AddAppointmentSheet extends StatefulWidget {
     required this.studio,
     required this.initialDay,
     this.initialMember,
+    this.editing,
   });
 
   final _Studio studio;
   final DateTime initialDay;
   final _Member? initialMember;
+
+  /// The lesson being changed; its values fill the form.
+  final _Appointment? editing;
 
   @override
   State<_AddAppointmentSheet> createState() => _AddAppointmentSheetState();
@@ -937,19 +976,36 @@ class _AddMemberSheetState extends State<_AddMemberSheet> {
 
 class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
   final _formKey = GlobalKey<FormState>();
-  final _noteController = TextEditingController();
-  late _Member? _member = widget.initialMember;
-  late DateTime _day = _dateOnly(widget.initialDay);
-  late TimeOfDay _time = _suggestTime();
-  String _type = _lessonTypes.keys.first;
-  late int _duration = widget.studio.lessonDurations.contains(45)
-      ? 45
-      : widget.studio.lessonDurations.first;
+  late final _noteController = TextEditingController(
+    text: widget.editing?.note,
+  );
+  late _Member? _member = switch (widget.editing) {
+    final editing? => widget.studio.memberById(editing.memberId),
+    null => widget.initialMember,
+  };
+  late DateTime _day = _dateOnly(widget.editing?.startsAt ?? widget.initialDay);
+  late TimeOfDay _time = switch (widget.editing) {
+    final editing? => TimeOfDay.fromDateTime(editing.startsAt),
+    null => _suggestTime(),
+  };
+  late String _type = widget.editing?.lessonType ?? _lessonTypes.keys.first;
+  late int _duration =
+      widget.editing?.durationMinutes ??
+      (widget.studio.lessonDurations.contains(45)
+          ? 45
+          : widget.studio.lessonDurations.first);
 
   /// A day of the member's own training plan to run in this lesson.
-  _WorkoutDay? _workout;
+  late _WorkoutDay? _workout = switch (widget.editing?.workoutDayId) {
+    final id? => _member?.workout.where((day) => day.id == id).firstOrNull,
+    null => null,
+  };
 
-  bool get _slotTaken => widget.studio.isSlotTaken(_day, _timeLabel(_time));
+  bool get _slotTaken => widget.studio.isSlotTaken(
+    _day,
+    _timeLabel(_time),
+    except: widget.editing?.id,
+  );
 
   bool get _outsideHours =>
       widget.studio.isOutsideWorkingHours(_day, _time, _duration);
@@ -1035,8 +1091,12 @@ class _AddAppointmentSheetState extends State<_AddAppointmentSheet> {
     return Form(
       key: _formKey,
       child: _FormSheet(
-        title: 'Ders planla',
-        submitLabel: 'Dersi ekle',
+        title: widget.editing == null
+            ? 'Ders planla'
+            : _t('lesson.edit.title', 'Dersi düzenle'),
+        submitLabel: widget.editing == null
+            ? 'Dersi ekle'
+            : _t('common.save', 'Kaydet'),
         onSubmit: _slotTaken ? null : _submit,
         children: [
           DropdownButtonFormField<_Member>(

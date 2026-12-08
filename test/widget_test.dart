@@ -423,6 +423,42 @@ void main() {
     );
   });
 
+  testWidgets('trainer edits a lesson from its details', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = InMemoryGymApi();
+    await tester.pumpWidget(GymApp(api: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.calendar_month_outlined));
+    await tester.pumpAndSettle();
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final before = await api.lessons(today, today.add(const Duration(days: 1)));
+    final lesson = before.first;
+    await tester.tap(find.text(lesson.memberName).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dersi düzenle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dersi düzenle'), findsOneWidget); // the form title
+
+    await tester.tap(find.text('90 dk'));
+    await tester.tap(find.text('Kondisyon'));
+    await tester.pump();
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('dersi güncellendi'), findsOneWidget);
+    final after = await api.lessons(today, today.add(const Duration(days: 1)));
+    final edited = after.firstWhere((item) => item.id == lesson.id);
+    expect(edited.endsAt.difference(edited.startsAt).inMinutes, 90);
+    expect(edited.lessonType, 'Kondisyon');
+    expect(edited.startsAt, lesson.startsAt);
+  });
+
   testWidgets('a plank is added as a timed exercise', (
     WidgetTester tester,
   ) async {

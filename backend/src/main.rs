@@ -211,7 +211,10 @@ fn app(state: AppState) -> Router {
             put(schedule::update_agenda).delete(schedule::delete_agenda),
         )
         .route("/v1/lessons", get(lessons::list).post(lessons::create))
-        .route("/v1/lessons/{lesson_id}", delete(lessons::delete))
+        .route(
+            "/v1/lessons/{lesson_id}",
+            put(lessons::update).delete(lessons::delete),
+        )
         .with_state(state)
 }
 

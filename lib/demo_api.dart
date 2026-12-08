@@ -997,4 +997,47 @@ class InMemoryGymApi implements GymApi, MemberApi {
   Future<void> deleteLesson(String id) async {
     _lessons.removeWhere((lesson) => lesson.id == id);
   }
+
+  @override
+  Future<ApiLesson> updateLesson(
+    String id, {
+    required String memberId,
+    required DateTime startsAt,
+    required int durationMinutes,
+    required String lessonType,
+    String note = '',
+    String? workoutDayId,
+  }) async {
+    final index = _lessons.indexWhere((lesson) => lesson.id == id);
+    if (index < 0) throw _notFound;
+    final old = _lessons.removeAt(index);
+    try {
+      final created = await createLesson(
+        memberId: memberId,
+        startsAt: startsAt,
+        durationMinutes: durationMinutes,
+        lessonType: lessonType,
+        note: note,
+        workoutDayId: workoutDayId,
+      );
+      // Keep the lesson's identity, as the server does.
+      _lessons.remove(created);
+      final updated = ApiLesson(
+        id: id,
+        memberId: created.memberId,
+        memberName: created.memberName,
+        startsAt: created.startsAt,
+        endsAt: created.endsAt,
+        lessonType: created.lessonType,
+        note: created.note,
+        workoutDayId: created.workoutDayId,
+        workoutDayTitle: created.workoutDayTitle,
+      );
+      _lessons.insert(index, updated);
+      return updated;
+    } on ApiException {
+      _lessons.insert(index, old);
+      rethrow;
+    }
+  }
 }

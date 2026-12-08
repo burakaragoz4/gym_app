@@ -2792,3 +2792,140 @@ async fn trainers_upload_exercise_videos_members_watch_them(db: PgPool) {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test]
+async fn the_trainer_reschedules_and_edits_a_lesson(db: PgPool) {
+    let app = test_app(db.clone());
+    let ayse = sign_up_member(&app, "Ayşe Demir", "user-ayse").await;
+    let can = sign_up_member(&app, "Can Yılmaz", "user-can").await;
+    let titles = |account: &'static str| {
+        let db = db.clone();
+        async move {
+            let rows: Vec<(String,)> = sqlx::query_as(
+                "SELECT n.title FROM notifications n JOIN accounts a ON a.id = n.account_id \
+                 WHERE a.firebase_uid = $1 ORDER BY n.created_at",
+            )
+            .bind(format!("{account}-uid"))
+            .fetch_all(&db)
+            .await
+            .expect("titles");
+            rows.into_iter().map(|(t,)| t).collect::<Vec<_>>()
+        }
+    };
+    let at = |hours: i64| (chrono::Utc::now() + chrono::Duration::hours(hours)).to_rfc3339();
+
+    let (_, first) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&ayse, &at(1), 60)),
+    )
+    .await;
+    let id = first["id"].as_str().expect("id").to_owned();
+    let (_, other) = call(
+        &app,
+        Method::POST,
+        "/v1/lessons",
+        Some(lesson(&can, &at(48), 60)),
+    )
+    .await;
+    // The first reminder goes out (within two hours).
+    crate::push::queue_reminders(&db).await.expect("queue");
+
+    // Move to the day after tomorrow, longer, another type.
+    let mut moved = lesson(&ayse, &at(26), 90);
+    moved["lesson_type"] = json!("Kondisyon");
+    moved["note"] = json!("  Kardiyo ağırlıklı ");
+    let (status, saved) = call(&app, Method::PUT, &format!("/v1/lessons/{id}"), Some(moved)).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["lesson_type"], "Kondisyon");
+    assert_eq!(saved["note"], "Kardiyo ağırlıklı");
+    assert_eq!(saved["id"], id.as_str());
+
+    // One change message, and the reminder is armed again for the new time.
+    assert_eq!(
+        titles("user-ayse").await,
+        [
+            "Yeni ders planlandı",
+            "Dersin yaklaşıyor",
+            "Dersinin saati değişti"
+        ]
+    );
+    let (armed,): (Option<chrono::DateTime<chrono::Utc>>,) =
+        sqlx::query_as("SELECT reminder_queued_at FROM lessons WHERE id = $1::uuid")
+            .bind(&id)
+            .fetch_one(&db)
+            .await
+            .expect("reminder");
+    assert_eq!(armed, None);
+
+    // Onto Can's lesson: refused.
+    let (status, error) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/lessons/{id}"),
+        Some(lesson(&ayse, &at(48), 60)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "lesson_time_conflict");
+    // Its own slot is never a conflict.
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/lessons/{id}"),
+        Some(lesson(&ayse, &at(26), 60)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Given to Can instead: Ayşe hears it is cancelled, Can that it is new.
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/lessons/{id}"),
+        Some(lesson(&can, &at(26), 60)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        titles("user-ayse").await.last().map(String::as_str),
+        Some("Dersin iptal edildi")
+    );
+    assert!(
+        titles("user-can")
+            .await
+            .iter()
+            .filter(|t| *t == "Yeni ders planlandı")
+            .count()
+            == 2
+    );
+
+    // Only the trainer, only real lessons, only valid input.
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        &format!("/v1/lessons/{id}"),
+        Some(lesson(&can, &at(30), 60)),
+        Some("user-can"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/lessons/{}", uuid::Uuid::new_v4()),
+        Some(lesson(&can, &at(30), 60)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/lessons/{id}"),
+        Some(lesson(&can, &at(30), 5)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let _ = other;
+}

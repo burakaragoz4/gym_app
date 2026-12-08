@@ -84,6 +84,27 @@
   "placeholders": []
  },
  {
+  "key": "lesson.edit.button",
+  "default": "Dersi düzenle",
+  "group": "lesson",
+  "placeholders": []
+ },
+ {
+  "key": "lesson.edit.saved",
+  "default": "{name} dersi güncellendi: {when}.",
+  "group": "lesson",
+  "placeholders": [
+   "name",
+   "when"
+  ]
+ },
+ {
+  "key": "lesson.edit.title",
+  "default": "Dersi düzenle",
+  "group": "lesson",
+  "placeholders": []
+ },
+ {
   "key": "measurements.history",
   "default": "Ölçüm geçmişi",
   "group": "measurements",

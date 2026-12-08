@@ -126,6 +126,7 @@ Push notifications announce new, cancelled and upcoming lessons and lesson reque
 • Ödeme takibi: her üyeye aylık ücret belirle, aldığın ödemeleri kaydet; kalan tutar otomatik hesaplanır.
 • Bu ayın özeti: Profil'de tahsil edilen ve bekleyen tutarlar, Üyeler'de "Ödemesi eksik" filtresi.
 • Hareket videoları: antrenörün hareketlerin videosunu bir kez yükler; o hareketi alan her üye antrenman listesinde ▶ ile izler.
+• Ders düzenleme: planlanmış dersin saatini, süresini, türünü veya üyesini değiştir; üyeye tek bildirim gider.
 • Üye silme: üyeliği biten üyeyi ve tüm verilerini kalıcı olarak silebilirsin.
 • Küçük iyileştirmeler ve hata düzeltmeleri.
 ```

@@ -1365,8 +1365,11 @@ class _Studio extends ChangeNotifier {
         return from.isBefore(end) && start.isBefore(to);
       });
 
-  bool isSlotTaken(DateTime day, String time) =>
-      appointmentsOn(day).any((appointment) => appointment.time == time);
+  /// [except] is a lesson being edited, which never blocks its own slot.
+  bool isSlotTaken(DateTime day, String time, {String? except}) =>
+      appointmentsOn(day).any(
+        (appointment) => appointment.time == time && appointment.id != except,
+      );
 
   /// Exercises of the training day linked to [appointment], if any.
   List<_Exercise> exercisesFor(_Appointment appointment) {
@@ -1455,6 +1458,27 @@ class _Studio extends ChangeNotifier {
     note: draft.note,
     workoutDayId: draft.workout?.id,
   );
+
+  /// Changes a lesson in place; it may move to another day.
+  Future<_Appointment> updateAppointment(
+    _Appointment old,
+    _LessonDraft draft,
+  ) async {
+    final updated = _Appointment.fromApi(
+      await _api.updateLesson(
+        old.id,
+        memberId: draft.member.id,
+        startsAt: draft.startsAt,
+        durationMinutes: draft.durationMinutes,
+        lessonType: draft.lessonType,
+        note: draft.note,
+        workoutDayId: draft.workout?.id,
+      ),
+    );
+    _schedule[old.day]?.removeWhere((item) => item.id == old.id);
+    _insertAppointment(updated);
+    return updated;
+  }
 
   /// Saves a removed lesson again (used by "Geri al").
   Future<_Appointment> restoreAppointment(_Appointment appointment) =>
@@ -1840,6 +1864,7 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
               onAddAppointment: () =>
                   _addAppointment(day: _dateOnly(DateTime.now())),
               onDeleteAppointment: _deleteAppointment,
+              onEditAppointment: _editAppointment,
               onOpenMember: _openMember,
               onOpenReminders: _openReminders,
               onOpenRequests: _openRequests,
@@ -1854,6 +1879,7 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
               onMonthView: _setMonthView,
               onAddAppointment: () => _addAppointment(day: _selectedDay),
               onDeleteAppointment: _deleteAppointment,
+              onEditAppointment: _editAppointment,
               onAddAgenda: () =>
                   _editAgenda(_AgendaItem(date: _selectedDay, title: '')),
               onEditAgenda: _editAgenda,
@@ -2010,6 +2036,29 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _editAppointment(_Appointment appointment) async {
+    final draft = await _showFormSheet<_LessonDraft>(
+      context,
+      _AddAppointmentSheet(
+        studio: _studio,
+        initialDay: appointment.day,
+        editing: appointment,
+      ),
+    );
+    if (draft == null || !mounted) return;
+    final updated = await _guard(
+      context,
+      () => _studio.updateAppointment(appointment, draft),
+    );
+    if (updated == null || !mounted) return;
+    setState(() => _selectedDay = updated.day);
+    _notify(
+      _t('lesson.edit.saved', '{name} dersi güncellendi: {when}.')
+          .replaceAll('{name}', updated.memberName)
+          .replaceAll('{when}', '${_relativeDay(updated.day)} ${updated.time}'),
+    );
+  }
+
   Future<void> _deleteAppointment(_Appointment appointment) async {
     final removed = await _guard(context, () async {
       await _studio.removeAppointment(appointment);
@@ -2119,6 +2168,7 @@ class _TrainerAppState extends State<TrainerApp> with WidgetsBindingObserver {
       appointment,
       exercises: _studio.exercisesFor(appointment),
       onDelete: () => _deleteAppointment(appointment),
+      onEdit: () => _editAppointment(appointment),
     );
   }
 
