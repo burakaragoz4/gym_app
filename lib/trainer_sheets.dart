@@ -471,8 +471,12 @@ class _MeasurementSheet extends StatefulWidget {
 
 class _MeasurementSheetState extends State<_MeasurementSheet> {
   final _formKey = GlobalKey<FormState>();
+
+  /// Read once, so a settings change while the form is open cannot drop
+  /// what was typed.
+  final _fields = _measureFields;
   late final _controllers = {
-    for (final field in _measureFields) field.key: TextEditingController(),
+    for (final field in _fields) field.key: TextEditingController(),
   };
   DateTime _date = _dateOnly(DateTime.now());
   bool _showEmptyError = false;
@@ -506,7 +510,7 @@ class _MeasurementSheetState extends State<_MeasurementSheet> {
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
     final values = {
-      for (final field in _measureFields)
+      for (final field in _fields)
         field.key: ?_parse(_controllers[field.key]!.text),
     };
     if (values.isEmpty) {
@@ -551,7 +555,9 @@ class _MeasurementSheetState extends State<_MeasurementSheet> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: _field(left, autofocus: left.key == 'weight_kg')),
+          Expanded(
+            child: _field(left, autofocus: identical(left, _fields.first)),
+          ),
           const SizedBox(width: 10),
           Expanded(child: right == null ? const SizedBox() : _field(right)),
         ],
@@ -561,8 +567,22 @@ class _MeasurementSheetState extends State<_MeasurementSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final body = _measureFields.sublist(0, 3);
-    final girth = _measureFields.sublist(3);
+    final body = [
+      for (final field in _fields)
+        if (!field.girth) field,
+    ];
+    final girth = [
+      for (final field in _fields)
+        if (field.girth) field,
+    ];
+
+    List<Widget> pairs(List<_MeasureField> fields) => [
+      for (var index = 0; index < fields.length; index += 2)
+        _pair(
+          fields[index],
+          index + 1 < fields.length ? fields[index + 1] : null,
+        ),
+    ];
 
     return Form(
       key: _formKey,
@@ -580,15 +600,11 @@ class _MeasurementSheetState extends State<_MeasurementSheet> {
                 : '${_relativeDay(_date)}, ${_shortDate(_date)}',
             onTap: _pickDate,
           ),
-          const _FieldLabel('Genel'),
-          _pair(body[0], body[1]),
-          _pair(body[2], null),
-          const _FieldLabel('Çevre ölçüleri'),
-          for (var index = 0; index < girth.length; index += 2)
-            _pair(
-              girth[index],
-              index + 1 < girth.length ? girth[index + 1] : null,
-            ),
+          if (body.isNotEmpty) ...[const _FieldLabel('Genel'), ...pairs(body)],
+          if (girth.isNotEmpty) ...[
+            const _FieldLabel('Çevre ölçüleri'),
+            ...pairs(girth),
+          ],
           if (_showEmptyError)
             Text(
               'En az bir alan doldur.',

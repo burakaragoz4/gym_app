@@ -620,25 +620,59 @@ typedef _LessonDraft = ({
   _WorkoutDay? workout,
 });
 
-/// A measurable value: API field name, label and unit, with the range the
-/// form accepts.
-typedef _MeasureField = ({
-  String key,
-  String label,
-  String unit,
-  double min,
-  double max,
-});
+typedef _MeasureField = MeasureField;
 
-const List<_MeasureField> _measureFields = [
-  (key: 'weight_kg', label: 'Kilo', unit: 'kg', min: 20, max: 300),
-  (key: 'height_cm', label: 'Boy', unit: 'cm', min: 100, max: 250),
-  (key: 'body_fat_percent', label: 'Yağ oranı', unit: '%', min: 2, max: 70),
-  (key: 'waist_cm', label: 'Bel', unit: 'cm', min: 30, max: 250),
-  (key: 'hip_cm', label: 'Kalça', unit: 'cm', min: 30, max: 250),
-  (key: 'chest_cm', label: 'Göğüs', unit: 'cm', min: 30, max: 250),
-  (key: 'arm_cm', label: 'Kol', unit: 'cm', min: 10, max: 100),
-  (key: 'leg_cm', label: 'Bacak', unit: 'cm', min: 20, max: 150),
+/// Built-in measurement fields; the supervisor panel can replace the list.
+const List<_MeasureField> _defaultMeasureFields = [
+  (
+    key: 'weight_kg',
+    label: 'Kilo',
+    unit: 'kg',
+    min: 20,
+    max: 300,
+    girth: false,
+  ),
+  (
+    key: 'height_cm',
+    label: 'Boy',
+    unit: 'cm',
+    min: 100,
+    max: 250,
+    girth: false,
+  ),
+  (
+    key: 'body_fat_percent',
+    label: 'Yağ oranı',
+    unit: '%',
+    min: 2,
+    max: 70,
+    girth: false,
+  ),
+  (
+    key: 'muscle_mass_kg',
+    label: 'Kas kütlesi',
+    unit: 'kg',
+    min: 5,
+    max: 150,
+    girth: false,
+  ),
+  (key: 'waist_cm', label: 'Bel', unit: 'cm', min: 30, max: 250, girth: true),
+  (key: 'hip_cm', label: 'Kalça', unit: 'cm', min: 30, max: 250, girth: true),
+  (key: 'chest_cm', label: 'Göğüs', unit: 'cm', min: 30, max: 250, girth: true),
+  (key: 'arm_cm', label: 'Kol', unit: 'cm', min: 10, max: 100, girth: true),
+  (key: 'leg_cm', label: 'Bacak', unit: 'cm', min: 20, max: 150, girth: true),
+];
+
+/// The fields the measurement form asks for.
+List<_MeasureField> get _measureFields =>
+    _ui.measurements ?? _defaultMeasureFields;
+
+/// Fields shown in recorded measurements: the form's, then built-in ones the
+/// panel has removed, so older values stay visible.
+List<_MeasureField> get _shownMeasureFields => [
+  ..._measureFields,
+  for (final field in _defaultMeasureFields)
+    if (!_measureFields.any((shown) => shown.key == field.key)) field,
 ];
 
 /// One measurement session: a date and any subset of [_measureFields].

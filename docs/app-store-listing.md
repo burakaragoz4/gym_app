@@ -136,3 +136,12 @@ App Review note to add for 1.3:
 ```
 Version 1.3 adds payment bookkeeping for trainers (no in-app purchases, no payment processing): in the trainer demo open a member → "Ödemeler" to set a monthly fee and record payments. Members never see this data. It also adds an exercise video library: in the trainer demo, Profil → Hareket videoları. Members watch a video by tapping ▶ next to an exercise in Antrenman.
 ```
+
+## Version 1.3.1 — What's New
+
+```
+• Kas kütlesi: ölçümlere kas kütlesi (kg) eklendi.
+• Ölçüm formu artık stüdyoya göre uyarlanabiliyor; yeni ölçüm alanları uygulamayı güncellemeden eklenebilecek.
+• Küçük iyileştirmeler ve hata düzeltmeleri.
+```
+

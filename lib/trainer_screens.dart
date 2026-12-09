@@ -1651,7 +1651,7 @@ class _MeasurementCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fields = [
-      for (final field in _measureFields)
+      for (final field in _shownMeasureFields)
         if (measurement.values[field.key] case final value?)
           (field: field, value: value),
     ];

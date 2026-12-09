@@ -541,6 +541,97 @@ function listsEditor() {
   return [lessonCard, ...stringCards];
 }
 
+/** Rows added in this session; only their stored name may still change. */
+const freshFields = new WeakSet();
+
+/** "Su oranı (%)" -> "su_orani": the stored name for a new field. */
+function fieldKey(label) {
+  const map = { ç: 'c', ğ: 'g', ı: 'i', i: 'i', ö: 'o', ş: 's', ü: 'u' };
+  const key = label.toLocaleLowerCase('tr').replace(/[çğıiöşü]/g, (c) => map[c])
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 40);
+  return key.length >= 2 ? key : '';
+}
+
+function measurementsEditor() {
+  const defaults = state.workspace.catalog.default_measurements || [];
+  const fields = state.config.measurements;
+  const describe = (f) => `${f.label}${f.unit ? ` (${f.unit})` : ''}`;
+  if (!fields) {
+    return [h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Ölçüm alanları'),
+        h('button', { class: 'secondary small', type: 'button', onclick: () => { state.config.measurements = clone(defaults); render(); } }, 'Düzenlemeye başla')),
+      h('p', { class: 'muted' }, 'Antrenörün ölçüm formunda doldurduğu alanlar. Şu an uygulamanın varsayılan listesi kullanılıyor:'),
+      h('p', {}, h('strong', {}, 'Genel: '), defaults.filter((f) => f.group !== 'girth').map(describe).join(', ')),
+      h('p', {}, h('strong', {}, 'Çevre ölçüleri: '), defaults.filter((f) => f.group === 'girth').map(describe).join(', ')),
+      h('p', { class: 'muted small' }, 'Bu liste uygulamanın 1.3.1 ve sonraki sürümlerinde geçerlidir; eski sürümler kendi listelerini göstermeye devam eder.'))];
+  }
+  const keys = fields.map((f) => f.key);
+  const rows = fields.map((field, index) => {
+    const fresh = freshFields.has(field);
+    const label = h('input', { value: field.label || '', maxlength: 30, placeholder: 'Örn. Su oranı' });
+    const unit = h('input', { value: field.unit || '', maxlength: 8, placeholder: 'kg, cm, %', style: { width: '80px' } });
+    const min = h('input', { type: 'number', step: 'any', min: 0, value: field.min ?? '', style: { width: '90px' } });
+    const max = h('input', { type: 'number', step: 'any', max: 1000, value: field.max ?? '', style: { width: '90px' } });
+    const group = h('select', {},
+      h('option', { value: 'body', selected: field.group !== 'girth' }, 'Genel'),
+      h('option', { value: 'girth', selected: field.group === 'girth' }, 'Çevre ölçüsü'));
+    const key = h('input', { value: field.key || '', maxlength: 40, readonly: !fresh, title: fresh ? 'Kaydedilen değerlerin adı' : 'Kayıtlı ölçümler bu ada bağlı; değiştirilemez' });
+    let keyTouched = !fresh || (field.key && field.key !== fieldKey(field.label || ''));
+    const problem = h('p', { class: 'error small' });
+    const check = () => {
+      const issues = [];
+      if (!/^[a-z][a-z0-9_]{1,39}$/.test(field.key || '')) issues.push('Anahtar a-z ile başlamalı, sadece a-z, 0-9 ve _ içermeli.');
+      if (keys.filter((k) => k === field.key).length > 1) issues.push('Bu anahtar listede iki kez var.');
+      if (!(field.min > 0 && field.max <= 1000 && field.min < field.max)) issues.push('En az 0\'dan büyük, en çok 1000 ve en azdan büyük olmalı.');
+      if (!(field.label || '').trim()) issues.push('Ad boş olamaz.');
+      problem.textContent = issues.join(' ');
+      problem.hidden = !issues.length;
+    };
+    label.addEventListener('input', () => {
+      field.label = label.value;
+      if (fresh && !keyTouched) { field.key = fieldKey(label.value); key.value = field.key; keys[index] = field.key; }
+      check(); changed();
+    });
+    key.addEventListener('input', () => { keyTouched = true; field.key = key.value.trim(); keys[index] = field.key; check(); changed(); });
+    unit.addEventListener('input', () => { field.unit = unit.value; changed(); });
+    min.addEventListener('input', () => { field.min = min.value === '' ? undefined : Number(min.value); check(); changed(); });
+    max.addEventListener('input', () => { field.max = max.value === '' ? undefined : Number(max.value); check(); changed(); });
+    group.addEventListener('change', () => { field.group = group.value; changed(); });
+    const move = (to) => { fields.splice(to, 0, fields.splice(index, 1)[0]); render(); };
+    check();
+    return h('div', { class: 'card' },
+      h('div', { class: 'row' },
+        h('label', { class: 'grow' }, 'Ad', label),
+        h('label', {}, 'Birim', unit),
+        h('label', {}, 'En az', min),
+        h('label', {}, 'En çok', max),
+        h('label', {}, 'Bölüm', group)),
+      h('div', { class: 'row' },
+        h('label', { class: 'grow' }, 'Anahtar', key),
+        h('button', { class: 'ghost small', type: 'button', disabled: index === 0, onclick: () => move(index - 1) }, '↑'),
+        h('button', { class: 'ghost small', type: 'button', disabled: index === fields.length - 1, onclick: () => move(index + 1) }, '↓'),
+        h('button', { class: 'danger small', type: 'button', disabled: fields.length === 1, onclick: async () => {
+          if (!fresh && !(await confirmDialog('Alanı kaldır',
+            `"${field.label}" formdan kalkar. Daha önce kaydedilen değerler silinmez; alanı aynı anahtarla geri eklersen tekrar görünür.`, 'Kaldır'))) return;
+          fields.splice(index, 1); render();
+        } }, 'Kaldır')),
+      problem);
+  });
+  return [h('div', { class: 'card' },
+    h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Ölçüm alanları'),
+      h('button', { class: 'ghost small', type: 'button', onclick: () => { delete state.config.measurements; render(); } }, 'Varsayılana dön')),
+    h('p', { class: 'muted' }, 'Sıra formdaki sırayla aynıdır. "Genel" alanlar üstte, "Çevre ölçüsü" alanları altta iki sütun hâlinde gösterilir. En az / en çok, formun kabul ettiği aralıktır.'),
+    h('p', { class: 'muted small' }, 'Anahtar, kayıtlı değerlerin adıdır; alan kaydedildikten sonra değiştirilemez. Bu liste uygulamanın 1.3.1 ve sonraki sürümlerinde geçerlidir.')),
+  ...rows,
+  h('button', { class: 'primary', type: 'button', onclick: () => {
+    const field = { key: '', label: '', unit: '', min: 1, max: 100, group: 'body' };
+    freshFields.add(field);
+    fields.push(field);
+    render();
+  } }, '+ Alan ekle')];
+}
+
 function featuresEditor() {
   const features = section(state.config, 'features');
   return [h('div', { class: 'card' }, h('h2', {}, 'Özellikler'),
@@ -615,7 +706,7 @@ function jsonEditor() {
 }
 
 const EDITORS = { theme: themeEditor, layout: layoutEditor, texts: textsEditor, blocks: blocksEditor,
-  lists: listsEditor, features: featuresEditor, app: appEditor, history: historyEditor, json: jsonEditor };
+  lists: listsEditor, measurements: measurementsEditor, features: featuresEditor, app: appEditor, history: historyEditor, json: jsonEditor };
 
 async function render() {
   for (const button of document.querySelectorAll('.tabs button')) {

@@ -3,6 +3,18 @@ import 'dart:ui' show Color;
 
 import 'package:http/http.dart' as http;
 
+/// A value the trainer records in a measurement: stored name, label, unit,
+/// the range the form accepts, and whether it is a girth (cm around a body
+/// part) rather than a general body value.
+typedef MeasureField = ({
+  String key,
+  String label,
+  String unit,
+  double min,
+  double max,
+  bool girth,
+});
+
 /// UI settings published from the supervisor panel: texts, theme, layout,
 /// lists, content blocks and app switches. Everything is optional; anything
 /// missing or malformed falls back to the app's built-in design, so a bad
@@ -19,6 +31,7 @@ class RemoteUi {
     required this.blocks,
     required this.app,
     required this.features,
+    this.measurements,
   });
 
   static const empty = RemoteUi._(
@@ -49,6 +62,9 @@ class RemoteUi {
   final List<RemoteBlock> blocks;
   final RemoteAppSettings app;
   final Map<String, bool> features;
+
+  /// Measurement form fields in order, or null for the built-in ones.
+  final List<MeasureField>? measurements;
 
   /// The published text for [key], or [fallback].
   String text(String key, String fallback) {
@@ -130,6 +146,7 @@ class RemoteUi {
             ).entries)
               if (value is bool) key.toString(): value,
           },
+          measurements: _measureFields(config['measurements']),
         ),
         [
           for (final item in _list(lists['lesson_types']))
@@ -191,6 +208,7 @@ class _WithLessonTypes extends RemoteUi {
         blocks: base.blocks,
         app: base.app,
         features: base.features,
+        measurements: base.measurements,
       );
 
   final List<({String name, Color color})>? _types;
@@ -458,6 +476,40 @@ Map<Object?, Object?> _map(Object? value) =>
     value is Map ? value.cast<Object?, Object?>() : const {};
 
 List<Object?> _list(Object? value) => value is List ? value : const [];
+
+/// Well-formed fields only, each key once; null when none are left.
+List<MeasureField>? _measureFields(Object? value) {
+  final keyPattern = RegExp(r'^[a-z][a-z0-9_]{1,39}$');
+  final fields = <MeasureField>[];
+  for (final item in _list(value)) {
+    if (item is! Map) continue;
+    final key = item['key'];
+    final label = item['label'];
+    final min = item['min'];
+    final max = item['max'];
+    if (key is! String ||
+        !keyPattern.hasMatch(key) ||
+        label is! String ||
+        label.trim().isEmpty ||
+        min is! num ||
+        max is! num ||
+        min <= 0 ||
+        min >= max ||
+        fields.any((field) => field.key == key)) {
+      continue;
+    }
+    final unit = item['unit'];
+    fields.add((
+      key: key,
+      label: label.trim(),
+      unit: unit is String ? unit.trim() : '',
+      min: min.toDouble(),
+      max: max.toDouble(),
+      girth: item['group'] == 'girth',
+    ));
+  }
+  return fields.isEmpty ? null : fields;
+}
 
 List<String> _strings(List<Object?> value) => [
   for (final item in value)

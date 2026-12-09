@@ -14,16 +14,6 @@ use crate::{AppState, auth::Trainer, diet, error::AppError, workouts};
 
 const MEMBER_COLUMNS: &str = "id, full_name, phone, goal, status, nutrition_notes, \
      (account_id IS NOT NULL) AS has_account, created_at";
-const MEASUREMENT_FIELDS: [&str; 8] = [
-    "weight_kg",
-    "height_cm",
-    "waist_cm",
-    "hip_cm",
-    "chest_cm",
-    "arm_cm",
-    "leg_cm",
-    "body_fat_percent",
-];
 
 #[derive(Serialize, FromRow)]
 pub struct Member {
@@ -248,8 +238,9 @@ pub async fn add_measurement(
             "values must contain at least one field",
         ));
     }
+    let known = crate::ui_config::measurement_keys(&state.db).await?;
     for (field, value) in &input.values {
-        if !MEASUREMENT_FIELDS.contains(&field.as_str()) {
+        if !known.iter().any(|key| key == field) {
             return Err(AppError::validation(format!(
                 "unknown measurement field: {field}"
             )));

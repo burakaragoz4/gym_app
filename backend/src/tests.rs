@@ -2929,3 +2929,97 @@ async fn the_trainer_reschedules_and_edits_a_lesson(db: PgPool) {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let _ = other;
 }
+
+#[sqlx::test]
+async fn measurement_fields_follow_the_published_settings(db: PgPool) {
+    let app = test_app(db.clone());
+    let member = create_member(&app, "Elif Şahin").await;
+    let measure = |values: Value| {
+        let app = app.clone();
+        let member = member.clone();
+        async move {
+            call(
+                &app,
+                Method::POST,
+                &format!("/v1/members/{member}/measurements"),
+                Some(json!({ "measured_on": "2026-12-01", "values": values })),
+            )
+            .await
+            .0
+        }
+    };
+
+    // Muscle mass is built in; a field nobody added is refused.
+    assert_eq!(
+        measure(json!({ "muscle_mass_kg": 31.5 })).await,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        measure(json!({ "water_percent": 55 })).await,
+        StatusCode::BAD_REQUEST
+    );
+
+    sqlx::query("UPDATE accounts SET is_supervisor = TRUE WHERE firebase_uid = 'trainer-uid'")
+        .execute(&db)
+        .await
+        .expect("grant");
+    let (_, workspace) = call(&app, Method::GET, "/v1/admin/ui-config", None).await;
+    assert_eq!(
+        workspace["catalog"]["default_measurements"][3]["key"],
+        "muscle_mass_kg"
+    );
+
+    let field = |key: &str, min: f64, max: f64, group: &str| {
+        json!({ "key": key, "label": "Alan", "unit": "%", "min": min, "max": max, "group": group })
+    };
+    for bad in [
+        json!({ "measurements": [] }),
+        json!({ "measurements": [field("Su", 1.0, 2.0, "body")] }),
+        json!({ "measurements": [field("water", 5.0, 2.0, "body")] }),
+        json!({ "measurements": [field("water", 0.0, 2.0, "body")] }),
+        json!({ "measurements": [field("water", 1.0, 2.0, "head")] }),
+        json!({ "measurements": [field("water", 1.0, 2.0, "body"), field("water", 1.0, 2.0, "body")] }),
+    ] {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            "/v1/admin/ui-config",
+            Some(json!({ "config": bad })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    let (status, saved) = call(
+        &app,
+        Method::POST,
+        "/v1/admin/ui-config",
+        Some(json!({ "config": { "measurements": [
+            field("weight_kg", 20.0, 300.0, "body"),
+            field("water_percent", 20.0, 80.0, "body"),
+        ] } })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    // A draft changes nothing until it is published.
+    assert_eq!(
+        measure(json!({ "water_percent": 55 })).await,
+        StatusCode::BAD_REQUEST
+    );
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &format!("/v1/admin/ui-config/{}/publish", saved["id"]),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        measure(json!({ "water_percent": 55, "waist_cm": 80 })).await,
+        StatusCode::CREATED
+    );
+
+    let (_, detail) = call(&app, Method::GET, &format!("/v1/members/{member}"), None).await;
+    assert_eq!(detail["measurements"][0]["values"]["water_percent"], 55.0);
+    assert_eq!(detail["measurements"][1]["values"]["muscle_mass_kg"], 31.5);
+}

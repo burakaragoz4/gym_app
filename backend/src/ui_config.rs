@@ -46,6 +46,80 @@ pub struct UiConfig {
     /// Feature switches; a missing one is on.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub features: BTreeMap<String, bool>,
+    /// Fields of the measurement form, in order; missing keeps
+    /// [DEFAULT_MEASUREMENTS].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub measurements: Option<Vec<MeasurementField>>,
+}
+
+/// One value the trainer can record in a measurement.
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct MeasurementField {
+    /// Stored name, e.g. `muscle_mass_kg`; never change it once used.
+    pub key: String,
+    pub label: String,
+    #[serde(default)]
+    pub unit: String,
+    pub min: f64,
+    pub max: f64,
+    /// `body` (weight, fat, ...) or `girth` (waist, arm, ...).
+    #[serde(default = "body_group")]
+    pub group: String,
+}
+
+fn body_group() -> String {
+    "body".to_owned()
+}
+
+pub const MEASUREMENT_GROUPS: &[&str] = &["body", "girth"];
+
+/// Built-in measurement fields: (key, label, unit, min, max, group). The app
+/// ships the same list.
+pub const DEFAULT_MEASUREMENTS: &[(&str, &str, &str, f64, f64, &str)] = &[
+    ("weight_kg", "Kilo", "kg", 20.0, 300.0, "body"),
+    ("height_cm", "Boy", "cm", 100.0, 250.0, "body"),
+    ("body_fat_percent", "Yağ oranı", "%", 2.0, 70.0, "body"),
+    ("muscle_mass_kg", "Kas kütlesi", "kg", 5.0, 150.0, "body"),
+    ("waist_cm", "Bel", "cm", 30.0, 250.0, "girth"),
+    ("hip_cm", "Kalça", "cm", 30.0, 250.0, "girth"),
+    ("chest_cm", "Göğüs", "cm", 30.0, 250.0, "girth"),
+    ("arm_cm", "Kol", "cm", 10.0, 100.0, "girth"),
+    ("leg_cm", "Bacak", "cm", 20.0, 150.0, "girth"),
+];
+
+/// A stored field name: a-z first, then a-z, 0-9 or _, 2-40 characters.
+pub fn is_field_key(key: &str) -> bool {
+    let mut chars = key.chars();
+    matches!(chars.next(), Some('a'..='z'))
+        && (2..=40).contains(&key.len())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+/// Field names the API accepts in a new measurement: the built-in ones (older
+/// apps send those) and any the live settings add.
+pub async fn measurement_keys(db: &sqlx::PgPool) -> Result<Vec<String>, AppError> {
+    let mut keys: Vec<String> = DEFAULT_MEASUREMENTS
+        .iter()
+        .map(|(key, ..)| (*key).to_owned())
+        .collect();
+    let live: Option<Value> = sqlx::query_scalar(
+        "SELECT config -> 'measurements' FROM ui_configs WHERE published_at IS NOT NULL \
+         ORDER BY published_at DESC LIMIT 1",
+    )
+    .fetch_optional(db)
+    .await?
+    .flatten();
+    if let Some(Value::Array(fields)) = live {
+        for field in fields {
+            if let Some(key) = field.get("key").and_then(Value::as_str)
+                && !keys.iter().any(|known| known == key)
+            {
+                keys.push(key.to_owned());
+            }
+        }
+    }
+    Ok(keys)
 }
 
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -531,6 +605,40 @@ impl UiConfig {
         for key in self.features.keys() {
             one_of(key, FEATURES, "features")?;
         }
+        if let Some(fields) = &self.measurements {
+            if fields.is_empty() || fields.len() > 24 {
+                return Err(bad("measurements must have 1-24 fields"));
+            }
+            let mut keys = Vec::new();
+            for field in fields {
+                if !is_field_key(&field.key) {
+                    return Err(bad(format!(
+                        "measurement key {:?} must start with a-z and use only a-z, 0-9 or _ (2-40 characters)",
+                        field.key
+                    )));
+                }
+                if keys.contains(&&field.key) {
+                    return Err(bad(format!("measurement {} is listed twice", field.key)));
+                }
+                keys.push(&field.key);
+                text(&field.label, "measurements.label", 30)?;
+                if field.unit.chars().count() > 8 {
+                    return Err(bad("measurements.unit must be at most 8 characters"));
+                }
+                let range_ok = field.min.is_finite()
+                    && field.max.is_finite()
+                    && field.min > 0.0
+                    && field.max <= 1000.0
+                    && field.min < field.max;
+                if !range_ok {
+                    return Err(bad(format!(
+                        "measurement {}: min and max must satisfy 0 < min < max <= 1000",
+                        field.key
+                    )));
+                }
+                one_of(&field.group, MEASUREMENT_GROUPS, "measurements.group")?;
+            }
+        }
         Ok(())
     }
 }
@@ -626,6 +734,14 @@ fn catalog() -> Value {
         "icons": ICONS,
         "tabs": TABS,
         "features": FEATURES,
+        "measurement_groups": MEASUREMENT_GROUPS,
+        "default_measurements": DEFAULT_MEASUREMENTS
+            .iter()
+            .map(|(key, label, unit, min, max, group)| serde_json::json!({
+                "key": key, "label": label, "unit": unit,
+                "min": min, "max": max, "group": group,
+            }))
+            .collect::<Vec<_>>(),
     })
 }
 

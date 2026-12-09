@@ -134,4 +134,45 @@ void main() {
     );
     expect(failed, isNull);
   });
+
+  test('measurement fields keep only well-formed entries', () {
+    final ui = RemoteUi.fromJson({
+      'version': 2,
+      'config': {
+        'measurements': [
+          {
+            'key': 'weight_kg',
+            'label': 'Kilo',
+            'unit': 'kg',
+            'min': 20,
+            'max': 300,
+          },
+          {
+            'key': 'arm_cm',
+            'label': ' Kol ',
+            'unit': 'cm',
+            'min': 10,
+            'max': 100,
+            'group': 'girth',
+          },
+          {'key': 'Bad Key', 'label': 'X', 'min': 1, 'max': 2},
+          {'key': 'water', 'label': 'Su', 'min': 5, 'max': 2},
+          {'key': 'weight_kg', 'label': 'Again', 'min': 1, 'max': 2},
+          'nope',
+        ],
+      },
+    });
+    expect(ui.measurements!.map((field) => field.key), ['weight_kg', 'arm_cm']);
+    expect(ui.measurements![1].label, 'Kol');
+    expect(ui.measurements![1].girth, isTrue);
+    expect(ui.measurements![0].girth, isFalse);
+
+    expect(
+      RemoteUi.fromJson({
+        'config': {'measurements': []},
+      }).measurements,
+      isNull,
+    );
+    expect(RemoteUi.empty.measurements, isNull);
+  });
 }

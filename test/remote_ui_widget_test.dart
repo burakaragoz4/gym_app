@@ -172,4 +172,82 @@ void main() {
     expect(find.text('Gelişim fotoğrafları'), findsNothing);
     expect(find.text('Ölçüm ekle'), findsOneWidget);
   });
+
+  Future<void> openMeasurementForm(WidgetTester tester) async {
+    await tester.tap(find.byIcon(Icons.people_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ayşe Demir'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ölçümler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ölçümler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ölçüm ekle'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('muscle mass is a built-in measurement field', (
+    WidgetTester tester,
+  ) async {
+    await pumpTrainer(tester, RemoteUi.empty);
+    await openMeasurementForm(tester);
+    expect(find.widgetWithText(TextFormField, 'Kas kütlesi'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Bel'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Kas kütlesi'),
+      '31,5',
+    );
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('31,5 kg'), findsOneWidget);
+  });
+
+  testWidgets('the measurement form asks for the published fields', (
+    WidgetTester tester,
+  ) async {
+    await pumpTrainer(
+      tester,
+      published({
+        'measurements': [
+          {
+            'key': 'weight_kg',
+            'label': 'Kilo',
+            'unit': 'kg',
+            'min': 20,
+            'max': 300,
+          },
+          {
+            'key': 'water_percent',
+            'label': 'Su oranı',
+            'unit': '%',
+            'min': 20,
+            'max': 80,
+          },
+        ],
+      }),
+    );
+    await openMeasurementForm(tester);
+    expect(find.widgetWithText(TextFormField, 'Su oranı'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Bel'), findsNothing);
+    expect(find.text('Çevre ölçüleri'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Su oranı'),
+      '90',
+    );
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.text('20–80'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Su oranı'),
+      '55,5',
+    );
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('55,5 %'), findsOneWidget);
+    // Waist is no longer asked for, but the older value is still shown.
+    expect(find.textContaining('82 cm'), findsWidgets);
+  });
 }

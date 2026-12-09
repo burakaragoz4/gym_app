@@ -111,7 +111,9 @@ DATABASE_URL=postgres://USER@127.0.0.1:5432/postgres cargo test --manifest-path 
 The panel (`/admin`) lets a supervisor change the
 apps without an App Store release: texts, light/dark colors and corner
 radius, home section order and visibility, shortcuts, lists (lesson types,
-exercise and goal suggestions, home headlines), content blocks (cards, text,
+exercise and goal suggestions, home headlines), measurement form fields
+(from app 1.3.1; the API accepts the built-in fields plus the published ones),
+content blocks (cards, text,
 images, buttons in the home slots, per audience and date range), feature
 switches, maintenance mode and a minimum build that forces an update.
 
